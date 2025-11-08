@@ -20,38 +20,6 @@
 
 Упрощенная версия игры 8 Ball Pool, реализованная на Python, с базовой физикой бильярда, движением шаров и игровой механикой.
 
-## 🚀 Начало работы
-
-### Предварительные требования
-- Python 3.8 или выше
-- Git
-
-### Установка
-1. Клонируйте репозиторий:
-```bash
-git clone [your-repo-url]
-cd billiard-game
-```
-
-2. Создайте и активируйте виртуальное окружение:
-```bash
-python -m venv venv
-# Windows:
-venv\Scripts\activate
-# Linux/Mac:
-source venv/bin/activate
-```
-
-3. Установите зависимости:
-```bash
-pip install -r requirements.txt
-```
-
-### Запуск игры
-```bash
-python src/main.py
-```
-
 ## 📁 Структура проекта
 ```
 billiard-game/
