@@ -75,7 +75,7 @@ billiard-game/
 
 ## ❗ Важные заметки
 
-to be continued
+will be continued
 
 ## 🎯 Финальная оценка
 - **Устная защита**: 15-16 декабря (30 баллов)
