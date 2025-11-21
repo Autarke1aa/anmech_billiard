@@ -52,8 +52,11 @@ def run() -> None:
     cue_ball = Ball(x=table.center_x, y=table.center_y, radius=BALL_RADIUS)
     pockets = create_standard_pockets(table, POCKET_RADIUS)
 
-    # Jaws (rail segments) for the middle pockets (top & bottom)
+
     rail_segments: List[RailSegment] = [
+        # Jaws (rail segments) for all the pockets#
+
+        # MIDDLE POCKETS
         # Top middle pocket jaws
         RailSegment(736, 157, 750, 146),  # left jaw, top
         RailSegment(864, 157, 850, 146),  # right jaw, top
@@ -61,6 +64,24 @@ def run() -> None:
         # Bottom middle pocket jaws (mirrored)
         RailSegment(736, 838, 750, 849),  # left jaw, bottom
         RailSegment(864, 838, 850, 849),  # right jaw, bottom
+
+        # CORNER POCKETS
+        # Top left corner pocket
+        RailSegment(173, 218, 141, 194),  # left jaw
+        RailSegment(238, 155, 218, 126),  # right jaw
+
+        # Top right corner pocket
+        RailSegment(1363, 155, 1382, 128),  # left jaw
+        RailSegment(1427, 220, 1457, 192),  # right jaw
+
+        # Bottom left corner pocket
+        RailSegment(170, 780, 140, 805),  # left jaw
+        RailSegment(242, 841, 218, 874),  # right jaw
+
+        # Bottom right corner pocket
+        RailSegment(1360, 840, 1380, 870),  # left jaw
+        RailSegment(1427, 780, 1460, 807),  # right jaw
+
     ]
 
     aiming: bool = False
@@ -155,7 +176,7 @@ def run() -> None:
                 draw_potted_message(
                     screen,
                     font,
-                    "Cue ball potted – reset to center",
+                    "Cue ball potted - reset to center",
                 )
             else:
                 last_potted_time = None

@@ -20,7 +20,7 @@ POWER_SCALE: Final[float] = 3.5
 FPS: Final[int] = 60
 
 TABLE_IMAGE_PATH: Final[str] = "assets/frozen_table.png"
-CUEBALL_IMAGE_PATH: Final[str] = "assets/cueball.png"
+CUEBALL_IMAGE_PATH: Final[str] = "assets/blood_cueball.png"
 
 POCKET_RADIUS: Final[float] = BALL_RADIUS * 1.6  # visible pocket radius
 

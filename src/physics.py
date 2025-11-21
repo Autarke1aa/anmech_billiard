@@ -39,20 +39,20 @@ def handle_wall_collision(ball: Ball, table: Table) -> None:
     )
 
     # Left / right rails: always active
-    if ball.x - ball.radius < table.left:
+    if ball.x - ball.radius < table.left and ball.y > 218 and ball.y < 778: # CAUTION the additional conditions could change depending on the table size
         ball.x = table.left + ball.radius
         ball.vx = -ball.vx * RAIL_RESTITUTION
-    elif ball.x + ball.radius > table.right:
+    elif ball.x + ball.radius > table.right and ball.y > 218 and ball.y < 778:
         ball.x = table.right - ball.radius
         ball.vx = -ball.vx * RAIL_RESTITUTION
 
     # Top rail: disabled above the middle pocket opening
-    if ball.y - ball.radius < table.top and not in_middle_open_x:
+    if ball.y - ball.radius < table.top and not in_middle_open_x and ball.x > 240 and ball.x < 1365:
         ball.y = table.top + ball.radius
         ball.vy = -ball.vy * RAIL_RESTITUTION
 
     # Bottom rail: disabled below the middle pocket opening
-    elif ball.y + ball.radius > table.bottom and not in_middle_open_x:
+    elif ball.y + ball.radius > table.bottom and not in_middle_open_x and ball.x > 240 and ball.x < 1365:
         ball.y = table.bottom - ball.radius
         ball.vy = -ball.vy * RAIL_RESTITUTION
 
