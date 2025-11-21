@@ -67,7 +67,7 @@ def run() -> None:
 
         # CORNER POCKETS
         # Top left corner pocket
-        RailSegment(173, 218, 141, 194),  # left jaw
+        RailSegment(170, 216, 141, 194),  # left jaw
         RailSegment(238, 155, 218, 126),  # right jaw
 
         # Top right corner pocket
@@ -149,10 +149,10 @@ def run() -> None:
                 reset_cue_ball(cue_ball, table)
                 last_potted_time = total_time
             else:
-                # First collide with jaws (segments)
-                handle_segment_collisions(cue_ball, rail_segments)
-                # Then with axis-aligned main rails (with opening)
+                # First  collide with axis-aligned main rails (with opening)
                 handle_wall_collision(cue_ball, table)
+                # Then collide with jaws (segments)
+                handle_segment_collisions(cue_ball, rail_segments)
                 # Friction applying
                 apply_friction(cue_ball, FRICTION_COEFF, dt, MIN_SPEED)
 
