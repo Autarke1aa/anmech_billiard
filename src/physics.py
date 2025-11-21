@@ -38,8 +38,8 @@ def handle_wall_collision(ball: Ball, table: Table) -> None:
         MIDDLE_MOUTH_LEFT_X <= ball.x <= MIDDLE_MOUTH_RIGHT_X
     )
 
-    # Left / right rails: always active
-    if ball.x - ball.radius < table.left and ball.y > 218 and ball.y < 778: # CAUTION the additional conditions could change depending on the table size
+    # Left / right rails:
+    if ball.x - ball.radius < table.left and ball.y > 218 and ball.y < 778:
         ball.x = table.left + ball.radius
         ball.vx = -ball.vx * RAIL_RESTITUTION
     elif ball.x + ball.radius > table.right and ball.y > 218 and ball.y < 778:

@@ -17,7 +17,7 @@ def run() -> None:
     pygame.display.set_caption("Billiard Game – rails & jaws")
     clock = pygame.time.Clock()
 
-    # load images
+    # images
     try:
         table_image_raw = pygame.image.load(TABLE_IMAGE_PATH).convert()
     except pygame.error as exc:
@@ -153,7 +153,7 @@ def run() -> None:
                 handle_segment_collisions(cue_ball, rail_segments)
                 # Then with axis-aligned main rails (with opening)
                 handle_wall_collision(cue_ball, table)
-                # Then apply friction
+                # Friction applying
                 apply_friction(cue_ball, FRICTION_COEFF, dt, MIN_SPEED)
 
         # drawing

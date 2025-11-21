@@ -4,7 +4,7 @@ from typing import Final, Tuple
 
 WINDOW_SIZE: Final[Tuple[int, int]] = (1600, 1000)
 
-# Calibrated table rectangle (physics playfield)
+#Table rectangle
 TABLE_LEFT: Final[int] = 172
 TABLE_RIGHT: Final[int] = 1428
 TABLE_TOP: Final[int] = 156
@@ -22,7 +22,7 @@ FPS: Final[int] = 60
 TABLE_IMAGE_PATH: Final[str] = "assets/frozen_table.png"
 CUEBALL_IMAGE_PATH: Final[str] = "assets/blood_cueball.png"
 
-POCKET_RADIUS: Final[float] = BALL_RADIUS * 1.6  # visible pocket radius
+POCKET_RADIUS: Final[float] = BALL_RADIUS * 1.6
 
 # Overlays that show the true hitboxes of the rails and pockets
 DEBUG_OVERLAYS = False
