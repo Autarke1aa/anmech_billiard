@@ -46,6 +46,7 @@ billiard-game/
 ```bash
 git clone https://github.com/Autarke1aa/billiard_game.git
 cd billiard_game
+```
 
 ## 🎮 Функциональность по итерациям
 
