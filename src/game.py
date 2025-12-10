@@ -1,17 +1,55 @@
 import sys
+from typing import List, Optional, Tuple
+
 import pygame
-from typing import Optional, Tuple, List
 
-
-
-from entities import *
-from physics import *
-from constants import *
-from ui import *
-
+from constants import (
+    BALL_RADIUS,
+    CUEBALL_IMAGE_PATH,
+    DEBUG_OVERLAYS,
+    FPS,
+    FRICTION_COEFF,
+    MIN_SPEED,
+    POCKET_RADIUS,
+    POWER_SCALE,
+    SHOW_CURSOR,
+    TABLE_BOTTOM,
+    TABLE_LEFT,
+    TABLE_RIGHT,
+    TABLE_TOP,
+    TABLE_IMAGE_PATH,
+    WINDOW_SIZE,
+)
+from entities import Ball, RailSegment, Table
+from physics import (
+    apply_friction,
+    compute_shot_velocity,
+    create_standard_pockets,
+    handle_segment_collisions,
+    handle_wall_collision,
+    is_ball_potted,
+    reset_cue_ball,
+    update_position,
+)
+from ui import (
+    draw_aim_line,
+    draw_ball,
+    draw_calibration_points,
+    draw_mouse_coords,
+    draw_playfield_debug,
+    draw_pockets_debug,
+    draw_rail_segments_debug,
+    draw_table,
+    draw_potted_message,
+)
 
 
 def run() -> None:
+    """Main game loop.
+
+    Initializes Pygame, loads resources, creates table and cue ball, then runs
+    the event / update / render loop until the user closes the window.
+    """
     pygame.init()
     screen = pygame.display.set_mode(WINDOW_SIZE)
     pygame.display.set_caption("Billiard Game – rails & jaws")
@@ -52,16 +90,15 @@ def run() -> None:
     cue_ball = Ball(x=table.center_x, y=table.center_y, radius=BALL_RADIUS)
     pockets = create_standard_pockets(table, POCKET_RADIUS)
 
-
     rail_segments: List[RailSegment] = [
-        # Jaws (rail segments) for all the pockets#
+        # Jaws (rail segments) for all the pockets
 
-        # MIDDLE POCKETS
-        # Top middle pocket jaws
-        RailSegment(736, 157, 750, 146),  # left jaw, top
-        RailSegment(864, 157, 850, 146),  # right jaw, top
+        # MIDDLE POCKETS (top and bottom)
+        # Top middle pocket
+        RailSegment(736, 158, 749, 149),  # left jaw, top
+        RailSegment(864, 158, 853, 151),  # right jaw, top
 
-        # Bottom middle pocket jaws (mirrored)
+        # Bottom middle pocket
         RailSegment(736, 838, 750, 849),  # left jaw, bottom
         RailSegment(864, 838, 850, 849),  # right jaw, bottom
 
@@ -81,7 +118,6 @@ def run() -> None:
         # Bottom right corner pocket
         RailSegment(1360, 840, 1380, 870),  # left jaw
         RailSegment(1427, 780, 1460, 807),  # right jaw
-
     ]
 
     aiming: bool = False
@@ -93,7 +129,6 @@ def run() -> None:
 
     # points where you right-clicked (for calibration)
     calibration_points: List[Tuple[int, int]] = []
-
     running = True
     total_time = 0.0
 
@@ -102,6 +137,7 @@ def run() -> None:
         dt = dt_ms / 1000.0
         total_time += dt
 
+        # EVENT HANDLING
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
@@ -141,22 +177,19 @@ def run() -> None:
                 aim_start = None
                 aim_current = None
 
-        # physics update
+        # PHYSICS UPDATE
         if (cue_ball.vx, cue_ball.vy) != (0.0, 0.0):
             update_position(cue_ball, dt)
+            apply_friction(cue_ball, FRICTION_COEFF, dt, MIN_SPEED)
+            handle_wall_collision(cue_ball, table)
+            handle_segment_collisions(cue_ball, rail_segments)
 
+            # Check potting into any pocket
             if is_ball_potted(cue_ball, pockets):
-                reset_cue_ball(cue_ball, table)
                 last_potted_time = total_time
-            else:
-                # First  collide with axis-aligned main rails (with opening)
-                handle_wall_collision(cue_ball, table)
-                # Then collide with jaws (segments)
-                handle_segment_collisions(cue_ball, rail_segments)
-                # Friction applying
-                apply_friction(cue_ball, FRICTION_COEFF, dt, MIN_SPEED)
+                reset_cue_ball(cue_ball, table)
 
-        # drawing
+        # RENDER
         draw_table(screen, table_image)
 
         # DEBUG OVERLAYS

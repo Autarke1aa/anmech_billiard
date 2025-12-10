@@ -1,12 +1,14 @@
-import sys
+from game import run
 import os
+import sys
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from entities import *
-from physics import *
-from constants import *
-from ui import *
-from game import run
+
+def main() -> None:
+    """Entry point of the application."""
+    run()
+
 
 if __name__ == "__main__":
-    run()
+    main()

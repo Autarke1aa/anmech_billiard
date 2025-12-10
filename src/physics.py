@@ -1,19 +1,46 @@
 import math
 from typing import List, Tuple
 
-
-
-from constants import *
-from entities import *
-
+from constants import (
+    MIDDLE_MOUTH_LEFT_X,
+    MIDDLE_MOUTH_RIGHT_X,
+    RAIL_RESTITUTION,
+)
+from entities import Ball, Pocket, RailSegment, Table
 
 
 def update_position(ball: Ball, dt: float) -> None:
+    """Advance ball position by one time step.
+
+    Parameters
+    ----------
+    ball : Ball
+        Ball whose position will be updated in-place.
+    dt : float
+        Time step in seconds.
+    """
     ball.x += ball.vx * dt
     ball.y += ball.vy * dt
 
 
 def apply_friction(ball: Ball, mu: float, dt: float, min_speed: float) -> None:
+    """Apply simple exponential damping to the ball velocity.
+
+    When the speed drops belowal[float] = BAL the velocity is set to zero to
+    avoid infinitely long sliding with tiny speeds.
+
+    Parameters
+    ----------
+    ball : Ball
+        Ball whose velocity will be updated in-place.
+    mu : float
+        Dimensionless friction coefficient.
+    dt : float
+        Time step in seconds.
+    min_speed : float
+        Velocity threshold (in pixels per second) below which the ball is
+        considered stopped.
+    """
     speed = math.hypot(ball.vx, ball.vy)
     if speed < min_speed:
         ball.vx = 0.0
@@ -30,41 +57,55 @@ def apply_friction(ball: Ball, mu: float, dt: float, min_speed: float) -> None:
 
 
 def handle_wall_collision(ball: Ball, table: Table) -> None:
+    """Handle collisions of the ball with the main rectangular rails.
+
+    The rails follow the inner table rectangle, but the top and bottom
+    rails are opened in an interval around the middle pockets defined by
+    `MIDDLE_MOUTH_LEFT_X` and `MIDDLE_MOUTH_RIGHT_X`.
     """
-    Axis-aligned rails for the main rectangle, but with an opening around the
-    middle pockets on the top and bottom rails.
-    """
-    in_middle_open_x = (
-        MIDDLE_MOUTH_LEFT_X <= ball.x <= MIDDLE_MOUTH_RIGHT_X
-    )
+    in_middle_open_x = MIDDLE_MOUTH_LEFT_X <= ball.x <= MIDDLE_MOUTH_RIGHT_X
 
     # Left / right rails:
-    if ball.x - ball.radius < table.left and ball.y > 218 and ball.y < 778:
+    if ball.x - ball.radius < table.left and 218 < ball.y < 778:
         ball.x = table.left + ball.radius
         ball.vx = -ball.vx * RAIL_RESTITUTION
-    elif ball.x + ball.radius > table.right and ball.y > 218 and ball.y < 778:
+    elif ball.x + ball.radius > table.right and 218 < ball.y < 778:
         ball.x = table.right - ball.radius
         ball.vx = -ball.vx * RAIL_RESTITUTION
 
     # Top rail: disabled above the middle pocket opening
-    if ball.y - ball.radius < table.top and not in_middle_open_x and ball.x > 240 and ball.x < 1365:
+    if (
+        ball.y - ball.radius < table.top
+        and not in_middle_open_x
+        and 240 < ball.x < 1365
+    ):
         ball.y = table.top + ball.radius
         ball.vy = -ball.vy * RAIL_RESTITUTION
 
     # Bottom rail: disabled below the middle pocket opening
-    elif ball.y + ball.radius > table.bottom and not in_middle_open_x and ball.x > 240 and ball.x < 1365:
+    elif (
+        ball.y + ball.radius > table.bottom
+        and not in_middle_open_x
+        and 240 < ball.x < 1365
+    ):
         ball.y = table.bottom - ball.radius
         ball.vy = -ball.vy * RAIL_RESTITUTION
 
 
 def handle_segment_collisions(ball: Ball, segments: List[RailSegment]) -> None:
-    """
-    Collide a circular ball with a list of straight line segments.
+    """Collide a circular ball with a list of straight line segments.
 
-    Each segment is [A(x1, y1) -> B(x2, y2)].
-    We find the closest point on the segment to the ball center,
-    check overlap, push the ball out along the normal,
-    and reflect + damp the velocity (same as rails).
+    For each segmentл, лузы, борта)
+│   ├── physicwe compute the closest point
+    to the ball centre, check for overlap, push the ball out along the normal
+    and reflect + damp the velocity (same restitution as for the main rails).
+
+    Parameters
+    ----------
+    ball : Ball
+        Ball whose position and velocity may be corrected.
+    segments : list[RailSegment]
+        List of custom rail segments (jaws for all the pockets).
     """
     for seg in segments:
         ax, ay = seg.x1, seg.y1
@@ -77,41 +118,33 @@ def handle_segment_collisions(ball: Ball, segments: List[RailSegment]) -> None:
         apy = py - ay
 
         ab_len_sq = abx * abx + aby * aby
-        if ab_len_sq == 0:
-            # Degenerate segment, skip
+        if ab_len_sq == 0.0:
             continue
 
-        # Project AP onto AB, clamp to [0, 1] to stay on the segment
         t = (apx * abx + apy * aby) / ab_len_sq
-        t = max(0.0, min(1.0, t))
+        if t < 0.0:
+            t = 0.0
+        elif t > 1.0:
+            t = 1.0
 
-        # Closest point C on segment to ball center P
-        cx = ax + t * abx
-        cy = ay + t * aby
+        closest_x = ax + t * abx
+        closest_y = ay + t * aby
 
-        dx = px - cx
-        dy = py - cy
+        dx = px - closest_x
+        dy = py - closest_y
         dist = math.hypot(dx, dy)
 
         if dist == 0.0:
-            # Center exactly on the segment -> choose a normal
-            seg_len = math.sqrt(ab_len_sq)
-            if seg_len == 0:
-                continue
-            nx = -aby / seg_len
-            ny = abx / seg_len
-            dist = 1.0
-        else:
+            continue
+
+        overlap = ball.radius - dist
+        if overlap > 0.0:
             nx = dx / dist
             ny = dy / dist
 
-        overlap = ball.radius - dist
-        if overlap > 0:
-            # Push ball out of the segment
             ball.x += nx * overlap
             ball.y += ny * overlap
 
-            # Reflect velocity with damping in the normal direction
             vn = ball.vx * nx + ball.vy * ny
             vt_x = ball.vx - vn * nx
             vt_y = ball.vy - vn * ny
@@ -126,6 +159,22 @@ def compute_shot_velocity(
     aim_pos: Tuple[float, float],
     power_scale: float,
 ) -> Tuple[float, float]:
+    """Compute initial cue ball velocity from mouse positions and shot power.
+
+    Parameters
+    ----------
+    cue_ball_pos : (float, float)
+        Current centre of the cue ball in pixels.
+    aim_pos : (float, float)
+        Mouse position where the player releases the shot.
+    power_scale : float
+        Dimensionless shot strength multiplier.
+
+    Returns
+    -------
+    (vx, vy) : tuple[float, float]
+        Initial velocity components in pixels per second.
+    """
     cx, cy = cue_ball_pos
     ax, ay = aim_pos
     dx = ax - cx
@@ -141,7 +190,7 @@ def compute_shot_velocity(
 
 
 def create_standard_pockets(table: Table, radius: float) -> List[Pocket]:
-    """6 pockets: 4 corners + 2 at middle of long rails."""
+    """Create 6 pockets: 4 corners + 2 in the middle of the long rails."""
     mid_x = table.center_x
     return [
         # corner pockets
@@ -149,21 +198,22 @@ def create_standard_pockets(table: Table, radius: float) -> List[Pocket]:
         Pocket(table.right, table.top, radius),
         Pocket(table.left, table.bottom, radius),
         Pocket(table.right, table.bottom, radius),
-        # middle pockets (centers are slightly above/below rails)
+        # middle pockets (centres are slightly above/below the rails)
         Pocket(mid_x, table.top - 20, radius),
         Pocket(mid_x, table.bottom + 20, radius),
     ]
 
 
 def is_ball_potted(ball: Ball, pockets: List[Pocket]) -> bool:
-    """Pot when center of ball is inside the pocket circle."""
-    for p in pockets:
-        if math.hypot(ball.x - p.x, ball.y - p.y) <= p.radius:
+    """Return True if the ball centre lies inside any pocket radius."""
+    for pocket in pockets:
+        if math.hypot(ball.x - pocket.x, ball.y - pocket.y) <= pocket.radius:
             return True
     return False
 
 
 def reset_cue_ball(ball: Ball, table: Table) -> None:
+    """Reset the cue ball to the table centre with zero velocity."""
     ball.x = table.center_x
     ball.y = table.center_y
     ball.vx = 0.0

@@ -1,13 +1,16 @@
 from dataclasses import dataclass
 from typing import Tuple
 
-
-from constants import *
+from constants import BALL_RADIUS
 
 
 @dataclass
 class Table:
-    """Rectangular playfield used for physics and pockets."""
+    """Rectangular playfield used for physics and pockets.
+
+    Coordinates are given in window pixels. The rectangle describes
+    the inner area where the balls are allowed to move.
+    """
 
     left: int
     right: int
@@ -16,23 +19,32 @@ class Table:
 
     @property
     def width(self) -> int:
+        """Width of the inner playfield in pixels."""
         return self.right - self.left
 
     @property
     def height(self) -> int:
+        """Height of the inner playfield in pixels."""
         return self.bottom - self.top
 
     @property
     def center_x(self) -> float:
+        """X coordinate of the playfield centre."""
         return (self.left + self.right) / 2
 
     @property
     def center_y(self) -> float:
+        """Y coordinate of the playfield centre."""
         return (self.top + self.bottom) / 2
 
 
 @dataclass
 class Ball:
+    """A billiard ball with position, velocity and collision radius.
+
+    Coordinates are stored in window pixels, velocities in pixels per second.
+    """
+
     x: float
     y: float
     vx: float = 0.0
@@ -41,19 +53,24 @@ class Ball:
 
     @property
     def position(self) -> Tuple[float, float]:
+        """Current (x, y) position of the ball."""
         return self.x, self.y
 
     @property
     def velocity(self) -> Tuple[float, float]:
+        """Current (vx, vy) velocity of the ball."""
         return self.vx, self.vy
 
     def set_velocity(self, vx: float, vy: float) -> None:
+        """Set both velocity components at once."""
         self.vx = vx
         self.vy = vy
 
 
 @dataclass
 class Pocket:
+    """Circular pocket that pots balls when they enter its radius."""
+
     x: float
     y: float
     radius: float
@@ -61,7 +78,11 @@ class Pocket:
 
 @dataclass
 class RailSegment:
-    """Straight rail collider represented as a line segment."""
+    """Straight rail collider represented as a line segment.
+
+    The segment is used only for physics and debugging overlays.
+    """
+
     x1: float
     y1: float
     x2: float
