@@ -53,3 +53,10 @@ RAIL_RESTITUTION: Final[float] = 1.0 - RAIL_SPEED_LOSS
 # basic horizontal rails exist only outside this x-interval.
 MIDDLE_MOUTH_LEFT_X: Final[int] = 736
 MIDDLE_MOUTH_RIGHT_X: Final[int] = 864
+
+# Aiming system related files and logic
+CUE_IMAGE_PATH: Final[str] = "assets/Cue.png"
+MAX_POWER: Final[float] = 3500.0
+MIN_POWER: Final[float] = 100.0
+POWER_INCREMENT: Final[float] = 150.0
+CUE_OFFSET: Final[int] = 415

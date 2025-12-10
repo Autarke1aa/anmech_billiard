@@ -1,11 +1,12 @@
 import sys
 from typing import List, Optional, Tuple
-
 import pygame
+import math
 
 from constants import (
     BALL_RADIUS,
     CUEBALL_IMAGE_PATH,
+    CUE_IMAGE_PATH,
     DEBUG_OVERLAYS,
     FPS,
     FRICTION_COEFF,
@@ -19,6 +20,10 @@ from constants import (
     TABLE_TOP,
     TABLE_IMAGE_PATH,
     WINDOW_SIZE,
+    MAX_POWER,
+    MIN_POWER,
+    POWER_INCREMENT,
+    CUE_OFFSET,
 )
 from entities import Ball, RailSegment, Table
 from physics import (
@@ -32,7 +37,6 @@ from physics import (
     update_position,
 )
 from ui import (
-    draw_aim_line,
     draw_ball,
     draw_calibration_points,
     draw_mouse_coords,
@@ -41,6 +45,8 @@ from ui import (
     draw_rail_segments_debug,
     draw_table,
     draw_potted_message,
+    draw_cue,
+    draw_power_indicator,
 )
 
 
@@ -64,6 +70,15 @@ def run() -> None:
         sys.exit(1)
 
     table_image = pygame.transform.smoothscale(table_image_raw, WINDOW_SIZE)
+
+    try:
+        cue_raw = pygame.image.load(CUE_IMAGE_PATH).convert_alpha()
+    except pygame.error as exc:
+        print(f"Could not load cue image '{CUE_IMAGE_PATH}': {exc}")
+        pygame.quit()
+        sys.exit(1)
+
+    cue_image = pygame.transform.smoothscale(cue_raw, (800, 150))
 
     try:
         cueball_raw = pygame.image.load(CUEBALL_IMAGE_PATH).convert_alpha()
@@ -120,9 +135,8 @@ def run() -> None:
         RailSegment(1427, 780, 1460, 807),  # right jaw
     ]
 
-    aiming: bool = False
-    aim_start: Optional[Tuple[int, int]] = None
-    aim_current: Optional[Tuple[int, int]] = None
+    aiming_angle: float = 0.0  # Угол в радианах
+    shot_power: float = MIN_POWER  # Начальная сила
 
     last_potted_time: Optional[float] = None
     POT_MESSAGE_DURATION: float = 1.0
@@ -152,30 +166,30 @@ def run() -> None:
 
                 # LEFT CLICK: aiming
                 if event.button == 1 and (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
-                    mx, my = event.pos
-                    aiming = True
-                    aim_start = (int(cue_ball.x), int(cue_ball.y))
-                    aim_current = (mx, my)
-
-            elif event.type == pygame.MOUSEMOTION and aiming:
-                aim_current = event.pos
-
-            elif event.type == pygame.MOUSEBUTTONUP and aiming:
-                if (
-                    event.button == 1
-                    and aim_start is not None
-                    and aim_current is not None
-                ):
-                    vx, vy = compute_shot_velocity(
-                        cue_ball_pos=(cue_ball.x, cue_ball.y),
-                        aim_pos=aim_current,
-                        power_scale=POWER_SCALE,
-                    )
+                    # Calculating shot vector from aiming angle and shot power
+                    vx = math.cos(aiming_angle) * shot_power
+                    vy = math.sin(aiming_angle) * shot_power
                     cue_ball.set_velocity(vx, vy)
+                    # Set the power back to minimal value
+                    shot_power = MIN_POWER
 
-                aiming = False
-                aim_start = None
-                aim_current = None
+            elif event.type == pygame.MOUSEMOTION:
+                # Updating the aiming angle
+                if (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
+                    mouse_x, mouse_y = event.pos
+                    dx = mouse_x - cue_ball.x
+                    dy = mouse_y - cue_ball.y
+                    aiming_angle = math.atan2(dy, dx)
+
+            elif event.type == pygame.MOUSEWHEEL:
+                # Regulating the shot power
+                if (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
+                    if event.y > 0:  # Scroll up for bigger shot power
+                        shot_power = min(
+                            shot_power + POWER_INCREMENT, MAX_POWER)
+                    elif event.y < 0:  # Scroll down for smaller shot power
+                        shot_power = max(
+                            shot_power - POWER_INCREMENT, MIN_POWER)
 
         # PHYSICS UPDATE
         if (cue_ball.vx, cue_ball.vy) != (0.0, 0.0):
@@ -201,8 +215,13 @@ def run() -> None:
 
         draw_ball(screen, cue_ball, cueball_image)
 
-        if aiming and aim_start is not None and aim_current is not None:
-            draw_aim_line(screen, aim_start, aim_current)
+        # Drawing the cue
+        if (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
+            draw_cue(screen, cue_image, cue_ball,
+                     aiming_angle, shot_power, MAX_POWER)
+            # Showing the power indicator
+            draw_power_indicator(screen, font, shot_power,
+                                 MIN_POWER, MAX_POWER)
 
         if last_potted_time is not None:
             if total_time - last_potted_time < POT_MESSAGE_DURATION:

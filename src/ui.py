@@ -1,4 +1,5 @@
 import pygame
+import math
 from typing import List, Tuple
 
 from constants import (
@@ -10,6 +11,7 @@ from constants import (
     DEBUG_SEGMENT_COLOR,
     DEBUG_POCKET_COLOR,
     AIM_LINE_COLOR,
+    CUE_OFFSET,
 )
 from entities import Ball, Pocket, RailSegment, Table
 
@@ -84,15 +86,6 @@ def draw_ball(
     screen.blit(cueball_image, rect)
 
 
-def draw_aim_line(
-    screen: pygame.Surface,
-    start_pos: Tuple[int, int],
-    current_pos: Tuple[int, int],
-) -> None:
-    """Draw the aiming line from cue ball to current mouse position."""
-    pygame.draw.line(screen, AIM_LINE_COLOR, start_pos, current_pos, width=2)
-
-
 def draw_potted_message(
     screen: pygame.Surface,
     font: pygame.font.Font,
@@ -118,3 +111,88 @@ def draw_mouse_coords(
     bg_rect = rect.inflate(10, 4)
     pygame.draw.rect(screen, UI_BG_COLOR, bg_rect)
     screen.blit(surf, rect)
+
+
+def draw_cue(
+    screen: pygame.Surface,
+    cue_image: pygame.Surface,
+    cue_ball: Ball,
+    angle: float,
+    power: float,
+    max_power: float
+) -> None:
+    """Draw the cue stick image behind the cue ball.
+
+    Parameters:
+    - angle: aiming angle in radians
+    - power: current shot power (affects cue position)
+    - max_power: maximum power for normalization
+    """
+    # Calculating cue position
+    # Cue moves when making the shot power bigger
+    offset_distance = CUE_OFFSET + (power / max_power) * 75
+
+    # Coordinates of the rear point on the cue
+    cue_x = cue_ball.x - math.cos(angle) * offset_distance
+    cue_y = cue_ball.y - math.sin(angle) * offset_distance
+
+    # Rotate the cue
+    rotated_cue = pygame.transform.rotate(cue_image, -angle * 180 / math.pi)
+
+    # Gets the rect of the cue and center it
+    cue_rect = rotated_cue.get_rect(center=(int(cue_x), int(cue_y)))
+
+    screen.blit(rotated_cue, cue_rect)
+
+
+def draw_power_indicator(
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+    current_power: float,
+    min_power: float,
+    max_power: float
+) -> None:
+    """Draw a power indicator bar at the bottom of the screen."""
+    # Setting the width of the indicator
+    bar_width = 200
+    bar_height = 20
+    bar_x = (WINDOW_SIZE[0] - bar_width) // 2
+    bar_y = WINDOW_SIZE[1] - 50
+
+    fill_ratio = (current_power - min_power) / (max_power - min_power)
+    fill_width = int(bar_width * fill_ratio)
+
+    # Drawing the back image of the indicator
+    pygame.draw.rect(
+        screen,
+        (50, 50, 50),  # dark grey
+        pygame.Rect(bar_x, bar_y, bar_width, bar_height)
+    )
+
+    # Filling the indicator (from green to red)
+    color_r = int(255 * fill_ratio)
+    color_g = int(255 * (1 - fill_ratio))
+    pygame.draw.rect(
+        screen,
+        (color_r, color_g, 0),
+        pygame.Rect(bar_x, bar_y, fill_width, bar_height)
+    )
+
+    pygame.draw.rect(
+        screen,
+        UI_TEXT_COLOR,
+        pygame.Rect(bar_x, bar_y, bar_width, bar_height),
+        width=2
+    )
+
+    # Text
+    power_text = f"Power: {int(current_power)}"
+    text_surf = font.render(power_text, True, UI_TEXT_COLOR)
+    text_rect = text_surf.get_rect(center=(WINDOW_SIZE[0] // 2, bar_y - 15))
+    screen.blit(text_surf, text_rect)
+
+    # How to aim
+    inst_text = "Mouse: Aim  |  Wheel: Adjust Power  |  Click: Shoot"
+    inst_surf = font.render(inst_text, True, UI_TEXT_COLOR)
+    inst_rect = inst_surf.get_rect(center=(WINDOW_SIZE[0] // 2, bar_y - 40))
+    screen.blit(inst_surf, inst_rect)
