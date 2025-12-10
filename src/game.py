@@ -1,5 +1,5 @@
 import sys
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 import pygame
 import math
 
@@ -23,7 +23,6 @@ from constants import (
     MAX_POWER,
     MIN_POWER,
     POWER_INCREMENT,
-    CUE_OFFSET,
 )
 from entities import Ball, RailSegment, Table
 from physics import (
@@ -35,6 +34,7 @@ from physics import (
     is_ball_potted,
     reset_cue_ball,
     update_position,
+    handle_ball_collisions,
 )
 from ui import (
     draw_ball,
@@ -47,6 +47,18 @@ from ui import (
     draw_potted_message,
     draw_cue,
     draw_power_indicator,
+    draw_object_ball,
+    load_raw_ball_images,
+)
+from rules import (
+    BallGroup,
+    BallInfo,
+    EightBallState,
+    ShotLog,
+    all_balls_stopped,
+    create_eightball_state,
+    register_first_hit,
+    resolve_shot,
 )
 
 
@@ -92,6 +104,20 @@ def run() -> None:
         (BALL_RADIUS * 2, BALL_RADIUS * 2),
     )
 
+    # Images for object balls 1–15
+    raw_ball_images = load_raw_ball_images()
+
+    ball_images: Dict[int, pygame.Surface] = {}
+    for number in range(1, 16):
+        # raw_ball_images[n - 1] is the ball with number n
+        raw = raw_ball_images[number - 1]
+
+        image = pygame.transform.smoothscale(
+            raw,
+            (BALL_RADIUS * 2, BALL_RADIUS * 2),
+        )
+        ball_images[number] = image
+
     font = pygame.font.SysFont(None, 28)
     coord_font = pygame.font.SysFont(None, 22)  # for mouse coordinates
 
@@ -102,7 +128,10 @@ def run() -> None:
         bottom=TABLE_BOTTOM,
     )
 
-    cue_ball = Ball(x=table.center_x, y=table.center_y, radius=BALL_RADIUS)
+    # Full 8-ball state: cue ball + rack
+    state: EightBallState = create_eightball_state(table)
+    cue_ball: Ball = state.balls[0].ball
+
     pockets = create_standard_pockets(table, POCKET_RADIUS)
 
     rail_segments: List[RailSegment] = [
@@ -145,6 +174,7 @@ def run() -> None:
     calibration_points: List[Tuple[int, int]] = []
     running = True
     total_time = 0.0
+    shot_in_progress: bool = False
 
     while running:
         dt_ms = clock.tick(FPS)
@@ -165,13 +195,17 @@ def run() -> None:
                     continue
 
                 # LEFT CLICK: aiming
-                if event.button == 1 and (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
-                    # Calculating shot vector from aiming angle and shot power
-                    vx = math.cos(aiming_angle) * shot_power
-                    vy = math.sin(aiming_angle) * shot_power
-                    cue_ball.set_velocity(vx, vy)
-                    # Set the power back to minimal value
-                    shot_power = MIN_POWER
+            elif event.type == pygame.MOUSEBUTTONUP:
+                if event.button == 1:
+                    # Start a new shot only if the cue ball is at rest
+                    if (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
+                        vx = math.cos(aiming_angle) * shot_power
+                        vy = math.sin(aiming_angle) * shot_power
+                        cue_ball.set_velocity(vx, vy)
+                        shot_power = MIN_POWER
+
+                        shot_in_progress = True
+                        state.shot_log = ShotLog()
 
             elif event.type == pygame.MOUSEMOTION:
                 # Updating the aiming angle
@@ -192,16 +226,51 @@ def run() -> None:
                             shot_power - POWER_INCREMENT, MIN_POWER)
 
         # PHYSICS UPDATE
-        if (cue_ball.vx, cue_ball.vy) != (0.0, 0.0):
-            update_position(cue_ball, dt)
-            apply_friction(cue_ball, FRICTION_COEFF, dt, MIN_SPEED)
-            handle_wall_collision(cue_ball, table)
-            handle_segment_collisions(cue_ball, rail_segments)
+        if shot_in_progress:
+            # Update all non-pocketed balls
+            for info in state.balls.values():
+                if info.pocketed:
+                    continue
 
-            # Check potting into any pocket
-            if is_ball_potted(cue_ball, pockets):
-                last_potted_time = total_time
-                reset_cue_ball(cue_ball, table)
+                ball = info.ball
+                update_position(ball, dt)
+                apply_friction(ball, FRICTION_COEFF, dt, MIN_SPEED)
+                handle_wall_collision(ball, table)
+                handle_segment_collisions(ball, rail_segments)
+
+                if is_ball_potted(ball, pockets):
+                    info.pocketed = True
+                    state.shot_log.pocketed.append(info.number)
+                    if info.group is BallGroup.CUE:
+                        state.shot_log.scratch = True
+
+            # Ball–ball collisions, with callback for first hit
+            active_balls = [
+                info.ball for info in state.balls.values()
+                if not info.pocketed
+            ]
+            handle_ball_collisions(
+                active_balls,
+                on_collision=lambda a, b: register_first_hit(state, a, b),
+            )
+
+            # Check end of shot
+            if all_balls_stopped(state, MIN_SPEED):
+                shot_in_progress = False
+
+                # Remember if anything was potted for the HUD
+                if state.shot_log.pocketed:
+                    last_potted_time = total_time
+                else:
+                    last_potted_time = None
+
+                resolve_shot(state)
+
+                # Cue ball may have been reset; refresh shortcut
+                cue_ball = state.balls[0].ball
+
+                # Clear log for next shot
+                state.shot_log = ShotLog()
 
         # RENDER
         draw_table(screen, table_image)
@@ -211,17 +280,41 @@ def run() -> None:
             draw_playfield_debug(screen, table)
             draw_pockets_debug(screen, pockets)
             draw_rail_segments_debug(screen, rail_segments)
-            draw_calibration_points(screen, calibration_points)
 
-        draw_ball(screen, cue_ball, cueball_image)
+        # Draw all balls
+        for info in state.balls.values():
+            if info.pocketed:
+                continue
 
-        # Drawing the cue
-        if (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
-            draw_cue(screen, cue_image, cue_ball,
-                     aiming_angle, shot_power, MAX_POWER)
-            # Showing the power indicator
-            draw_power_indicator(screen, font, shot_power,
-                                 MIN_POWER, MAX_POWER)
+            if info.number == 0:
+                # Cue ball uses its own sprite
+                draw_ball(screen, info.ball, cueball_image)
+            else:
+                # Object balls 1–15 use individual sprites from assets
+                image = ball_images.get(info.number)
+                if image is not None:
+                    draw_object_ball(screen, info.ball, image)
+                else:
+                    # Fallback: draw nothing if the image is missing
+                    pass
+
+        # Draw cue and power bar only when not moving
+        if not shot_in_progress and (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
+            draw_cue(
+                screen,
+                cue_image,
+                cue_ball,
+                aiming_angle,
+                shot_power,
+                MAX_POWER,
+            )
+            draw_power_indicator(
+                screen,
+                font,
+                shot_power,
+                MIN_POWER,
+                MAX_POWER,
+            )
 
         if last_potted_time is not None:
             if total_time - last_potted_time < POT_MESSAGE_DURATION:

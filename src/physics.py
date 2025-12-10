@@ -1,5 +1,5 @@
 import math
-from typing import List, Tuple
+from typing import Callable, List, Optional, Tuple
 
 from constants import (
     MIDDLE_MOUTH_LEFT_X,
@@ -152,6 +152,74 @@ def handle_segment_collisions(ball: Ball, segments: List[RailSegment]) -> None:
             vn_after = -RAIL_RESTITUTION * vn
             ball.vx = vt_x + vn_after * nx
             ball.vy = vt_y + vn_after * ny
+
+
+def handle_ball_collisions(balls: List[Ball], on_collision: Optional[Callable[[Ball, Ball], None]] = None,) -> None:
+    """Resolve elastic collisions between equal-mass balls.
+
+    Parameters
+    ----------
+    balls:
+        List of active balls (not pocketed) on the table.
+    on_collision:
+        Optional callback that is called once per colliding pair
+        with the two Ball objects. Used by the rules engine to
+        detect which ball was hit first by the cue.
+    """
+    n = len(balls)
+    if n <= 1:
+        return
+
+    for i in range(n):
+        bi = balls[i]
+        for j in range(i + 1, n):
+            bj = balls[j]
+
+            dx = bj.x - bi.x
+            dy = bj.y - bi.y
+            dist2 = dx * dx + dy * dy
+            min_dist = bi.radius + bj.radius
+
+            if dist2 == 0.0 or dist2 >= min_dist * min_dist:
+                continue
+
+            dist = math.sqrt(dist2)
+            if dist == 0.0:
+                # Arbitrary separation direction if they fully overlap
+                nx = 1.0
+                ny = 0.0
+            else:
+                nx = dx / dist
+                ny = dy / dist
+
+            # Separate balls so they are no longer overlapping
+            overlap = min_dist - dist
+            bi.x -= 0.5 * overlap * nx
+            bi.y -= 0.5 * overlap * ny
+            bj.x += 0.5 * overlap * nx
+            bj.y += 0.5 * overlap * ny
+
+            # Relative velocity along the normal
+            dvx = bj.vx - bi.vx
+            dvy = bj.vy - bi.vy
+            rel_norm = dvx * nx + dvy * ny
+
+            if rel_norm > 0.0:
+                # Balls are moving apart; no impulse
+                continue
+
+            # For equal masses: exchange the normal components
+            impulse = -rel_norm
+            ivx = impulse * nx
+            ivy = impulse * ny
+
+            bi.vx -= ivx
+            bi.vy -= ivy
+            bj.vx += ivx
+            bj.vy += ivy
+
+            if on_collision is not None:
+                on_collision(bi, bj)
 
 
 def compute_shot_velocity(
