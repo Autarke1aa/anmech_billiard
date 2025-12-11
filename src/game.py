@@ -63,6 +63,7 @@ from rules import (
     resolve_shot,
 )
 
+from sound_manager import SoundManager
 
 def run() -> None:
     """Main game loop.
@@ -71,9 +72,22 @@ def run() -> None:
     the event / update / render loop until the user closes the window.
     """
     pygame.init()
+    pygame.mixer.quit()
+    
+    # Sound settings
+    pygame.mixer.pre_init(
+        frequency=44100,
+        size=-16,      
+        channels=2,    
+        buffer=1024    
+    )
+    pygame.mixer.init()
+    
     screen = pygame.display.set_mode(WINDOW_SIZE)
     pygame.display.set_caption("Billiard Game – rails & jaws")
     clock = pygame.time.Clock()
+
+    sound_manager = SoundManager()
 
     # images
     try:
@@ -178,6 +192,10 @@ def run() -> None:
     last_potted_time: Optional[float] = None
     POT_MESSAGE_DURATION: float = 1.0
 
+    # Sound parameters
+    last_collision_time = 0.0
+    COLLISION_COOLDOWN = 0.05
+
     # points where you right-clicked (for calibration)
     calibration_points: List[Tuple[int, int]] = []
     running = True
@@ -193,6 +211,11 @@ def run() -> None:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
+
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_m:
+                    is_muted = sound_manager.toggle_mute()
+                    print(f"Звук {'выключен' if is_muted else 'включен'}")
 
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 # RIGHT CLICK: calibration point
@@ -214,6 +237,14 @@ def run() -> None:
 
                         shot_in_progress = True
                         state.shot_log = ShotLog()
+                        
+                        # Воспроизводим звук удара кием СРАЗУ
+                        # Вычисляем силу удара на основе расстояния от шара до мыши
+                        mouse_x, mouse_y = pygame.mouse.get_pos()
+                        distance = ((mouse_x - cue_ball.x) ** 2 + 
+                                (mouse_y - cue_ball.y) ** 2) ** 0.5
+                        power_factor = min(distance / 300.0, 1.0)  # Нормализуем силу
+                        sound_manager.play_cue_hit(power_factor)
 
             elif event.type == pygame.MOUSEMOTION:
                 # Updating the aiming angle
@@ -241,16 +272,27 @@ def run() -> None:
                     continue
 
                 ball = info.ball
+                old_vx, old_vy = ball.vx, ball.vy
                 update_position(ball, dt)
                 apply_friction(ball, FRICTION_COEFF, dt, MIN_SPEED)
                 handle_wall_collision(ball, table)
                 handle_segment_collisions(ball, rail_segments)
+
+                # Проверяем столкновение с бортом для каждого шара
+                if (old_vx != ball.vx or old_vy != ball.vy) and total_time - last_collision_time > COLLISION_COOLDOWN:
+                    # Вычисляем скорость удара
+                    impact_speed = ((old_vx - ball.vx) ** 2 + (old_vy - ball.vy) ** 2) ** 0.5
+                    if impact_speed > 50:  # Минимальная скорость для звука
+                        sound_manager.play_rail_hit(impact_speed / 1000.0)
+                        last_collision_time = total_time
 
                 if is_ball_potted(ball, pockets):
                     info.pocketed = True
                     state.shot_log.pocketed.append(info.number)
                     if info.group is BallGroup.CUE:
                         state.shot_log.scratch = True
+                        # Воспроизводим звук попадания в лузу для каждого забитого шара
+                    sound_manager.play_pocket()
 
             # Ball–ball collisions, with callback for first hit
             active_balls = [

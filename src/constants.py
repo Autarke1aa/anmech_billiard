@@ -65,3 +65,15 @@ CUE_OFFSET: Final[int] = 415
 STRIPE_BALL_PATH = "assets/flat_stripes_ball.png"
 SOLID_BALL_PATH = "assets/flat_solid_ball.png"
 EIGHT_BALL_PATH = "assets/flat_eight_ball.png"
+
+#================= SOUNDS =======================
+# Sounds
+SOUND_CUE_HIT_PATH: Final[str] = "assets/sounds/Ball_shot.wav"
+SOUND_RAIL_HIT_PATH: Final[str] = "assets/sounds/Ball_rail_hit.wav"
+SOUND_POCKET_PATH: Final[str] = "assets/sounds/Pool-ball-landing-into-the-pocket-close-576.wav"
+
+# Volume (0.0 - 1.0)
+SOUND_VOLUME_MASTER: Final[float] = 0.7
+SOUND_VOLUME_CUE: Final[float] = 0.8
+SOUND_VOLUME_RAIL: Final[float] = 0.6
+SOUND_VOLUME_POCKET: Final[float] = 1.0
