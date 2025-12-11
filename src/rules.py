@@ -10,43 +10,34 @@ from physics import reset_cue_ball
 
 
 def _rack_positions(table: Table) -> Dict[int, Ball]:
-    """Return positions for a standard 8-ball rack.
-
-    The rack apex is placed on the right half of the table, roughly
-    on the center line. Positions are approximate, tuned for your
-    current table geometry.
-    """
+    """Return positions for a standard 8-ball rack."""
     balls: Dict[int, Ball] = {}
 
-    # Horizontal and vertical spacing between balls
-    dx = 2.01 * BALL_RADIUS
-    dy = 2.01 * BALL_RADIUS
+    R = BALL_RADIUS
+    gap = 1.001  # tiny gap so sprites don't visually overlap
 
-    rack_x = table.center_x + 300
+    # Correct triangular packing: base horizontal
+    dy = R * gap              # spacing of centers within one row
+    dx = math.sqrt(3.0) * R * gap   # spacing between rows
+
+    rack_x = table.center_x + 200
     rack_y = table.center_y
 
-    # Triangle rows: 5, 4, 3, 2, 1
-    number_layout = [
-        [1, 14, 2, 15, 4],
-        [10, 8, 11, 5],
-        [13, 3, 12],
-        [7, 9],
-        [6],
+    # Rows from base (5 balls) to apex (1 ball)
+    number_layout: List[List[List]] = [
+        [[0, 1]],
+        [[-1, 14], [1, 10]],
+        [[-2, 2], [0, 8], [2, 13]],
+        [[-3, 15], [-1, 11], [1, 3], [3, 7]],
+        [[-4, 4], [-2, 5], [0, 12], [2, 9], [4, 6]],
     ]
 
-    start_x = rack_x
-    start_y = rack_y - 2 * dy
-
-    n = 0
-    for row_idx, row in enumerate(number_layout):
-        y = start_y + row_idx * dy
-        # center the row horizontally
-        row_width = (len(row) - 1) * dx
-        x0 = start_x - row_width / 2.0
-        for col_idx, num in enumerate(row):
-            x = x0 + col_idx * dx
-            balls[num] = Ball(x=x, y=y, radius=BALL_RADIUS)
-            n += 1
+    for clm_idx in range(5):
+        for bal in number_layout[clm_idx]:
+            x = rack_x + clm_idx * dx
+            y = rack_y + bal[0] * dy
+            num = bal[1]
+            balls[num] = Ball(y=y, x=x, radius=R)
 
     return balls
 

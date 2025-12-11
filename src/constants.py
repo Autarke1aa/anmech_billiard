@@ -26,7 +26,7 @@ AIM_LINE_COLOR: Final[Tuple[int, int, int]] = (255, 255, 0)
 BALL_RADIUS: Final[int] = 27
 # Параметры трения и тайминга
 FRICTION_COEFF: Final[float] = 0.5
-MIN_SPEED: Final[float] = 15.0
+MIN_SPEED: Final[float] = 25.0
 
 POWER_SCALE: Final[float] = 3.5
 FPS: Final[int] = 60
@@ -61,7 +61,7 @@ MIN_POWER: Final[float] = 100.0
 POWER_INCREMENT: Final[float] = 150.0
 CUE_OFFSET: Final[int] = 415
 
-# List of path to the object balls images
-OBJECT_BALLS: Dict[int, str] = {}
-for i in range(1, 16):
-    OBJECT_BALLS[i] = f"assets/ball{i}.png"
+# List of paths to the object balls images
+STRIPE_BALL_PATH = "assets/flat_stripes_ball.png"
+SOLID_BALL_PATH = "assets/flat_solid_ball.png"
+EIGHT_BALL_PATH = "assets/flat_eight_ball.png"

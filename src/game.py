@@ -23,7 +23,9 @@ from constants import (
     MAX_POWER,
     MIN_POWER,
     POWER_INCREMENT,
-    OBJECT_BALLS,
+    STRIPE_BALL_PATH,
+    SOLID_BALL_PATH,
+    EIGHT_BALL_PATH,
 )
 from entities import Ball, RailSegment, Table
 from physics import (
@@ -106,11 +108,17 @@ def run() -> None:
 
     ball_images: Dict[int, pygame.Surface] = {}
     for number in range(1, 16):
-        path = OBJECT_BALLS[number]
+        if number == 8:
+            path = EIGHT_BALL_PATH
+        elif number < 8:
+            path = STRIPE_BALL_PATH
+        else:
+            path = SOLID_BALL_PATH
+
         try:
             raw = pygame.image.load(path).convert_alpha()
         except pygame.error as exc:
-            print(f"Could not load ball image '{path}': {exc}")
+            print(f"Could not load object ball image '{path}': {exc}")
             pygame.quit()
             sys.exit(1)
 
