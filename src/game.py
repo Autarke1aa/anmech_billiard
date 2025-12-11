@@ -27,7 +27,7 @@ from constants import (
     SOLID_BALL_PATH,
     EIGHT_BALL_PATH,
 )
-from entities import Ball, RailSegment, Table
+from entities import Ball, RailSegment, Table, PlayerGroup
 from physics import (
     apply_friction,
     compute_shot_velocity,
@@ -51,6 +51,8 @@ from ui import (
     draw_cue,
     draw_power_indicator,
     draw_object_ball,
+    draw_info_button,
+    draw_info_panel,
 )
 from rules import (
     BallGroup,
@@ -65,6 +67,7 @@ from rules import (
 
 from sound_manager import SoundManager
 
+
 def run() -> None:
     """Main game loop.
 
@@ -73,16 +76,16 @@ def run() -> None:
     """
     pygame.init()
     pygame.mixer.quit()
-    
+
     # Sound settings
     pygame.mixer.pre_init(
         frequency=44100,
-        size=-16,      
-        channels=2,    
-        buffer=1024    
+        size=-16,
+        channels=2,
+        buffer=1024
     )
     pygame.mixer.init()
-    
+
     screen = pygame.display.set_mode(WINDOW_SIZE)
     pygame.display.set_caption("Billiard Game – rails & jaws")
     clock = pygame.time.Clock()
@@ -142,6 +145,10 @@ def run() -> None:
 
     font = pygame.font.SysFont(None, 28)
     coord_font = pygame.font.SysFont(None, 22)  # for mouse coordinates
+
+    # Info button in the bottom-left corner
+    info_button_rect = pygame.Rect(20, WINDOW_SIZE[1] - 60, 90, 30)
+    show_info = False
 
     table = Table(
         left=TABLE_LEFT,
@@ -220,6 +227,10 @@ def run() -> None:
                     print(f"Звук {'выключен' if is_muted else 'включен'}")
 
             elif event.type == pygame.MOUSEBUTTONDOWN:
+                if event.button == 1 and info_button_rect.collidepoint(event.pos):
+                    show_info = not show_info
+                    continue
+
                 # RIGHT CLICK: calibration point
                 if event.button == 3:
                     x, y = event.pos
@@ -227,8 +238,13 @@ def run() -> None:
                     print(f"CALIBRATION CLICK at (x={x}, y={y})")
                     continue
 
-                # LEFT CLICK: aiming
+            # LEFT CLICK: aiming
             elif event.type == pygame.MOUSEBUTTONUP:
+                if event.button == 1:
+                    # If we released on the info button, do not shoot
+                    if info_button_rect.collidepoint(event.pos):
+                        continue
+
                 if event.button == 1:
                     # Start a new shot only if the cue ball is at rest
                     if (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
@@ -239,13 +255,14 @@ def run() -> None:
 
                         shot_in_progress = True
                         state.shot_log = ShotLog()
-                        
+
                         # Воспроизводим звук удара кием СРАЗУ
                         # Вычисляем силу удара на основе расстояния от шара до мыши
                         mouse_x, mouse_y = pygame.mouse.get_pos()
-                        distance = ((mouse_x - cue_ball.x) ** 2 + 
-                                (mouse_y - cue_ball.y) ** 2) ** 0.5
-                        power_factor = min(distance / 300.0, 1.0)  # Нормализуем силу
+                        distance = ((mouse_x - cue_ball.x) ** 2 +
+                                    (mouse_y - cue_ball.y) ** 2) ** 0.5
+                        # Нормализуем силу
+                        power_factor = min(distance / 300.0, 1.0)
                         sound_manager.play_cue_hit(power_factor)
 
             elif event.type == pygame.MOUSEMOTION:
@@ -283,7 +300,8 @@ def run() -> None:
                 # Проверяем столкновение с бортом для каждого шара
                 if (old_vx != ball.vx or old_vy != ball.vy) and total_time - last_collision_time > COLLISION_COOLDOWN:
                     # Вычисляем скорость удара
-                    impact_speed = ((old_vx - ball.vx) ** 2 + (old_vy - ball.vy) ** 2) ** 0.5
+                    impact_speed = ((old_vx - ball.vx) ** 2 +
+                                    (old_vy - ball.vy) ** 2) ** 0.5
                     if impact_speed > 50:  # Минимальная скорость для звука
                         sound_manager.play_rail_hit(impact_speed / 1000.0)
                         last_collision_time = total_time
@@ -301,11 +319,11 @@ def run() -> None:
                 info.ball for info in state.balls.values()
                 if not info.pocketed
             ]
-            
+
             def on_ball_collision(a: Ball, b: Ball) -> None:
                 """Коллбэк для обработки соударения шаров"""
                 register_first_hit(state, a, b)
-                
+
                 # Воспроизведение звука соударения шаров
                 nonlocal last_ball_hit_time, total_time
                 if total_time - last_ball_hit_time > BALL_HIT_COOLDOWN:
@@ -315,7 +333,7 @@ def run() -> None:
                     volume_factor = min(rel_velocity / 1000.0, 1.0)
                     sound_manager.play_ball_hit(volume_factor)
                     last_ball_hit_time = total_time
-            
+
             handle_ball_collisions(
                 active_balls,
                 on_collision=on_ball_collision,
@@ -393,9 +411,51 @@ def run() -> None:
             else:
                 last_potted_time = None
 
+        # Info button + optional info panel
+        draw_info_button(screen, font, info_button_rect, show_info)
+        if show_info:
+            draw_info_panel(screen, font)
+
         # draw mouse coordinates overlay
         if SHOW_CURSOR:
             draw_mouse_coords(screen, coord_font)
+
+         # --- HUD: show potted ball counts for each player ---
+        solids_potted = sum(
+            1 for i in range(1, 8)
+            if state.balls[i].pocketed
+        )
+        stripes_potted = sum(
+            1 for i in range(9, 16)
+            if state.balls[i].pocketed
+        )
+
+        player0_group = state.player_groups[1]
+        player1_group = state.player_groups[0]
+
+        # Count remaining balls for each player (only after groups assigned)
+        def remaining(player_group):
+            if player_group == PlayerGroup.SOLIDS:
+                return 7 - solids_potted
+            elif player_group == PlayerGroup.STRIPES:
+                return 7 - stripes_potted
+            return "-"
+
+        hud_color = (255, 255, 255)
+        p0_text = f"Player 1 ({player0_group.name}): {remaining(player0_group)} left"
+        p1_text = f"Player 2 ({player1_group.name}): {remaining(player1_group)} left"
+
+        p0_surf = font.render(p0_text, True, hud_color)
+        p1_surf = font.render(p1_text, True, hud_color)
+
+        screen.blit(p0_surf, (60, 20))
+        screen.blit(p1_surf, (1250, 20))
+
+        # Optionally highlight current player
+        current_color = (255, 200, 0)
+        turn_text = font.render(
+            f"Current Player: {state.current_player + 1}", True, current_color)
+        screen.blit(turn_text, (720, 40))
 
         pygame.display.flip()
 

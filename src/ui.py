@@ -201,8 +201,55 @@ def draw_power_indicator(
     text_rect = text_surf.get_rect(center=(WINDOW_SIZE[0] // 2, bar_y - 15))
     screen.blit(text_surf, text_rect)
 
-    # How to aim
-    inst_text = "Mouse: Aim  |  Wheel: Adjust Power  |  Click: Shoot"
-    inst_surf = font.render(inst_text, True, UI_TEXT_COLOR)
-    inst_rect = inst_surf.get_rect(center=(WINDOW_SIZE[0] // 2, bar_y - 40))
-    screen.blit(inst_surf, inst_rect)
+
+def draw_info_button(
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+    rect: pygame.Rect,
+    is_open: bool,
+) -> None:
+    """Draw a small INFO/CLOSE button in the bottom-left corner."""
+    label = "INFO" if not is_open else "CLOSE"
+
+    pygame.draw.rect(screen, UI_BG_COLOR, rect)
+    pygame.draw.rect(screen, UI_TEXT_COLOR, rect, width=2)
+
+    text_surf = font.render(label, True, UI_TEXT_COLOR)
+    text_rect = text_surf.get_rect(center=rect.center)
+    screen.blit(text_surf, text_rect)
+
+
+def draw_info_panel(
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+) -> None:
+    """Draw a small panel with game information above the info button."""
+    lines = [
+        "How to play:",
+        "• Mouse: Aim.",
+        "• Wheel: Adjust Power.",
+        "• Click: Shoot.",
+    ]
+
+    padding = 10
+    line_surfs = [font.render(line, True, UI_TEXT_COLOR) for line in lines]
+    max_width = max(s.get_width() for s in line_surfs)
+    total_height = sum(s.get_height()
+                       for s in line_surfs) + 4 * (len(lines) - 1)
+
+    panel_width = max_width + 2 * padding
+    panel_height = total_height + 2 * padding
+
+    # Bottom-left panel, above the button
+    panel_x = 20
+    panel_y = WINDOW_SIZE[1] - 60 - panel_height - 10
+    panel_rect = pygame.Rect(panel_x, panel_y, panel_width, panel_height)
+
+    pygame.draw.rect(screen, UI_BG_COLOR, panel_rect)
+    pygame.draw.rect(screen, UI_TEXT_COLOR, panel_rect, width=2)
+
+    y = panel_rect.top + padding
+    for surf in line_surfs:
+        rect = surf.get_rect(left=panel_rect.left + padding, top=y)
+        screen.blit(surf, rect)
+        y += surf.get_height() + 4
