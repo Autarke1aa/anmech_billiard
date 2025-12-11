@@ -1,60 +1,12 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
-from enum import Enum, auto
+from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from constants import BALL_RADIUS
-from entities import Ball, Table
+from entities import Ball, Table, BallGroup, PlayerGroup, BallInfo, ShotLog, EightBallState
 from physics import reset_cue_ball
-
-
-class BallGroup(Enum):
-    """Logical group of a ball in 8-ball."""
-    CUE = auto()
-    SOLID = auto()
-    STRIPE = auto()
-    EIGHT = auto()
-
-
-class PlayerGroup(Enum):
-    """Assigned group for each player."""
-    UNDECIDED = auto()
-    SOLIDS = auto()
-    STRIPES = auto()
-
-
-@dataclass
-class BallInfo:
-    """Logical wrapper around a physical Ball."""
-    number: int
-    group: BallGroup
-    ball: Ball
-    pocketed: bool = False
-
-
-@dataclass
-class ShotLog:
-    """Events that happen during a single shot."""
-    first_hit: Optional[int] = None      # ball number
-    pocketed: List[int] = field(default_factory=list)
-    scratch: bool = False                # cue ball potted
-
-
-@dataclass
-class EightBallState:
-    """High–level state for an 8-ball game."""
-    table: Table
-    balls: Dict[int, BallInfo]
-    current_player: int = 0              # 0 or 1
-    player_groups: List[PlayerGroup] = field(
-        default_factory=lambda: [PlayerGroup.UNDECIDED,
-                                 PlayerGroup.UNDECIDED]
-    )
-    game_over: bool = False
-    winner: Optional[int] = None
-    shot_log: ShotLog = field(default_factory=ShotLog)
 
 
 def _rack_positions(table: Table) -> Dict[int, Ball]:
