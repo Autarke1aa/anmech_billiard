@@ -32,7 +32,7 @@ POWER_SCALE: Final[float] = 3.5
 FPS: Final[int] = 60
 
 # Пути к ресурсам
-TABLE_IMAGE_PATH: Final[str] = "assets/christmas_table.png"
+TABLE_IMAGE_PATH: Final[str] = "assets/frozen_table.png"
 CUEBALL_IMAGE_PATH: Final[str] = "assets/cueball.png"
 
 # Радиус луз
@@ -55,7 +55,7 @@ MIDDLE_MOUTH_LEFT_X: Final[int] = 736
 MIDDLE_MOUTH_RIGHT_X: Final[int] = 864
 
 # Aiming system related files and logic
-CUE_IMAGE_PATH: Final[str] = "assets/frozen_cue.png"
+CUE_IMAGE_PATH: Final[str] = "assets/cue.png"
 MAX_POWER: Final[float] = 3500.0
 MIN_POWER: Final[float] = 100.0
 POWER_INCREMENT: Final[float] = 150.0

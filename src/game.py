@@ -189,7 +189,7 @@ def choose_theme(screen: pygame.Surface, clock: pygame.time.Clock) -> Dict[str, 
             screen.blit(label, label_rect)
 
         hint = font_btn.render(
-            "↑/↓ + Enter or 1/2, or click the button",
+            "Enter or 1/2, to choose the theme",
             True,
             (200, 200, 200),
         )
