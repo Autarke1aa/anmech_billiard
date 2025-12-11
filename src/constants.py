@@ -66,7 +66,7 @@ STRIPE_BALL_PATH = "assets/flat_stripes_ball.png"
 SOLID_BALL_PATH = "assets/flat_solid_ball.png"
 EIGHT_BALL_PATH = "assets/flat_eight_ball.png"
 
-#================= SOUNDS =======================
+# ================= SOUNDS =======================
 # Sounds
 SOUND_CUE_HIT_PATH: Final[str] = "assets/sounds/Ball_shot.wav"
 SOUND_RAIL_HIT_PATH: Final[str] = "assets/sounds/Ball_rail_hit.wav"
@@ -82,5 +82,5 @@ SOUND_VOLUME_POCKET: Final[float] = 1.0
 SOUND_VOLUME_BALL: Final[float] = 0.7
 SOUND_VOLUME_ACHIEVEMENT: Final[float] = 1.0
 
-#================= Achievements ===================
+# ================= Achievements ===================
 ACHIEVEMENT_DISPLAY_TIME: Final[float] = 3.0

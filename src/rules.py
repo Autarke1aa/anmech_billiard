@@ -128,6 +128,173 @@ def _player_has_group_balls_left(state: EightBallState, player: int) -> bool:
     return False
 
 
+def _summarize_shot(state: EightBallState):
+    """Compute basic flags for the last shot.
+
+    Returns
+    -------
+    pocketed : set[int]
+        Numbers of all balls potted on this shot.
+    cue_pocketed : bool
+        True if the cue ball was potted.
+    eight_pocketed : bool
+        True if the 8-ball was potted.
+    """
+    log = state.shot_log
+    pocketed = set(log.pocketed)
+    cue_pocketed = 0 in pocketed
+    eight_pocketed = 8 in pocketed
+    return pocketed, cue_pocketed, eight_pocketed
+
+
+def _first_contact_is_foul(
+    state: EightBallState,
+    player: int,
+    target: Optional[BallGroup],
+) -> bool:
+    """Apply the 'first contact' rule and return whether it is a foul."""
+    log = state.shot_log
+    balls = state.balls
+
+    if log.first_hit is None:
+        return True
+
+    first_info = balls[log.first_hit]
+    first_group = first_info.group
+
+    if target is None:
+        # Open table: you may not hit the 8-ball first.
+        return first_group == BallGroup.EIGHT
+
+    shooting_at_8 = (
+        not _player_has_group_balls_left(state, player)
+        and first_group == BallGroup.EIGHT
+    )
+    if not shooting_at_8 and first_group != target:
+        return True
+
+    return False
+
+
+def _handle_early_eight_ball(
+    state: EightBallState,
+    cur: int,
+    opp: int,
+    eight_pocketed: bool,
+) -> bool:
+    """Handle the 'early 8-ball' loss condition.
+
+    Returns True if the frame is over and the caller should return.
+    """
+    if eight_pocketed and _player_has_group_balls_left(state, cur):
+        state.game_over = True
+        state.winner = opp
+        # Ball positions are left as they are.
+        return True
+    return False
+
+
+def _assign_groups_if_open(
+    state: EightBallState,
+    cur: int,
+    opp: int,
+    pocketed: set[int],
+    target: Optional[BallGroup],
+    foul: bool,
+) -> Optional[BallGroup]:
+    """Assign SOLIDS/STRIPES to players if the table was open.
+
+    Returns the updated target BallGroup for the current player.
+    """
+    if target is not None or foul:
+        return target
+
+    balls = state.balls
+    solids_potted = any(
+        balls[n].group == BallGroup.SOLID for n in pocketed
+    )
+    stripes_potted = any(
+        balls[n].group == BallGroup.STRIPE for n in pocketed
+    )
+
+    # Only assign if exactly one type was potted.
+    if solids_potted ^ stripes_potted:
+        if solids_potted:
+            state.player_groups[cur] = PlayerGroup.SOLIDS
+            state.player_groups[opp] = PlayerGroup.STRIPES
+        else:
+            state.player_groups[cur] = PlayerGroup.STRIPES
+            state.player_groups[opp] = PlayerGroup.SOLIDS
+        return _player_target_group(state, cur)
+
+    return target
+
+
+def _handle_eight_ball_outcome(
+    state: EightBallState,
+    cur: int,
+    eight_pocketed: bool,
+    foul: bool,
+) -> tuple[bool, bool]:
+    """Handle winning or fouling on the 8-ball.
+
+    Returns
+    -------
+    foul : bool
+        Updated foul flag.
+    frame_over : bool
+        True if the frame ended (legal 8-ball pot).
+    """
+    if not eight_pocketed or foul:
+        return foul, False
+
+    if not _player_has_group_balls_left(state, cur):
+        state.game_over = True
+        state.winner = cur
+        return foul, True
+
+    # 8-ball potted but player still has group balls: foul.
+    return True, False
+
+
+def _turn_continues_after_shot(
+    state: EightBallState,
+    target: Optional[BallGroup],
+    pocketed: set[int],
+    foul: bool,
+) -> bool:
+    """Determine whether the current player keeps the turn."""
+    if foul:
+        return False
+
+    balls = state.balls
+    if target is None:
+        return any(
+            balls[n].group in (BallGroup.SOLID, BallGroup.STRIPE)
+            for n in pocketed
+        )
+
+    return any(balls[n].group == target for n in pocketed)
+
+
+def _apply_foul_and_turn_switch(
+    state: EightBallState,
+    foul: bool,
+    turn_continues: bool,
+    opp: int,
+) -> None:
+    """Apply foul consequences and switch players if needed."""
+    balls = state.balls
+    if foul:
+        # Simplest ball in hand: reset cue to centre of the table
+        cue_info = balls[0]
+        reset_cue_ball(cue_info.ball, state.table)
+        cue_info.pocketed = False
+        state.current_player = opp
+    elif not turn_continues:
+        state.current_player = opp
+
+
 def resolve_shot(state: EightBallState) -> None:
     """Apply simplified 8-ball rules after one shot has finished."""
     if state.game_over:
@@ -135,123 +302,54 @@ def resolve_shot(state: EightBallState) -> None:
 
     cur = state.current_player
     opp = 1 - cur
-    log = state.shot_log
-    balls = state.balls
 
-    pocketed = set(log.pocketed)
-    cue_pocketed = 0 in pocketed
-    eight_pocketed = 8 in pocketed
-
+    pocketed, cue_pocketed, eight_pocketed = _summarize_shot(state)
     target = _player_target_group(state, cur)
-    foul = False
-    turn_continues = False
 
-    # First-contact rule
-    if log.first_hit is None:
-        foul = True
-    else:
-        first_info = balls[log.first_hit]
-        first_group = first_info.group
+    # First-contact rule.
+    foul = _first_contact_is_foul(state, cur, target)
 
-        if target is None:
-            # open table: cannot hit 8 first
-            if first_group == BallGroup.EIGHT:
-                foul = True
-        else:
-            shooting_at_8 = (
-                not _player_has_group_balls_left(state, cur)
-                and first_group == BallGroup.EIGHT
-            )
-            if not shooting_at_8 and first_group != target:
-                foul = True
-
-    # Scratch
+    # Scratch always makes the shot a foul.
     if cue_pocketed:
         foul = True
 
-    # Early 8-ball
-    if eight_pocketed and _player_has_group_balls_left(state, cur):
-        state.game_over = True
-        state.winner = opp
-        # Ball positions are left as they are
+    # Early 8-ball: current player loses immediately.
+    if _handle_early_eight_ball(state, cur, opp, eight_pocketed):
         return
 
-    # Assign groups if still open and no foul
-    if target is None and not foul:
-        solids_potted = any(
-            balls[n].group == BallGroup.SOLID for n in pocketed
-        )
-        stripes_potted = any(
-            balls[n].group == BallGroup.STRIPE for n in pocketed
-        )
-        if solids_potted ^ stripes_potted:
-            if solids_potted:
-                state.player_groups[cur] = PlayerGroup.SOLIDS
-                state.player_groups[opp] = PlayerGroup.STRIPES
-            else:
-                state.player_groups[cur] = PlayerGroup.STRIPES
-                state.player_groups[opp] = PlayerGroup.SOLIDS
-            target = _player_target_group(state, cur)
+    # Assign SOLIDS/STRIPES if the table was still open and there was no foul.
+    target = _assign_groups_if_open(
+        state=state,
+        cur=cur,
+        opp=opp,
+        pocketed=pocketed,
+        target=target,
+        foul=foul,
+    )
 
-    # Legal win on the 8-ball?
-    if eight_pocketed and not foul:
-        if not _player_has_group_balls_left(state, cur):
-            state.game_over = True
-            state.winner = cur
-            return
-        else:
-            foul = True
+    # Handle legal win or foul outcome when the 8-ball is potted.
+    foul, frame_over = _handle_eight_ball_outcome(
+        state=state,
+        cur=cur,
+        eight_pocketed=eight_pocketed,
+        foul=foul,
+    )
+    if frame_over:
+        return
 
-    # Turn continuation rule
-    if not foul:
-        if target is None:
-            turn_continues = any(
-                balls[n].group in (BallGroup.SOLID, BallGroup.STRIPE)
-                for n in pocketed
-            )
-        else:
-            turn_continues = any(
-                balls[n].group == target for n in pocketed
-            )
+    # Decide whether the player keeps the turn.
+    turn_continues = _turn_continues_after_shot(
+        state=state,
+        target=target,
+        pocketed=pocketed,
+        foul=foul,
+    )
 
-    if not foul:
-        # Игрок забил хотя бы один шар
-        pots_in_this_shot = len([n for n in pocketed if n != 0])  # Исключаем кий-бол
-        
-        if pots_in_this_shot > 0:
-            # Увеличиваем счетчик подряд забитых шаров
-            state.player_stats[cur].current_streak += pots_in_this_shot
-            state.player_stats[cur].total_pots += pots_in_this_shot
-            
-            # Проверяем достижение "3 шара подряд"
-            three_in_a_row_achievement = state.achievements[0]  # Первое достижение
-            if (state.player_stats[cur].current_streak >= 3 and 
-                three_in_a_row_achievement.unlocked_by is None):
-                # Разблокируем достижение
-                three_in_a_row_achievement.unlocked_by = cur
-                three_in_a_row_achievement.unlocked_time = None  # Установится в game.py
-        else:
-            # Игрок не забил ни одного шара - сбрасываем текущую серию
-            state.player_stats[cur].current_streak = 0
-    else:
-        # Фол - сбрасываем текущую серию
-        state.player_stats[cur].current_streak = 0
-
-    # Handle foul / switching players
-    if foul:
-        # Simplest ball in hand: reset cue to centre of the table
-        cue_info = balls[0]
-        reset_cue_ball(cue_info.ball, state.table)
-        cue_info.pocketed = False
-        state.current_player = opp
-        # При фоле сбрасываем счетчик текущего игрока
-        state.player_stats[cur].current_streak = 0
-    elif not turn_continues:
-        state.current_player = opp
-        # Если ход переходит, сбрасываем счетчик текущего игрока
-        state.player_stats[cur].current_streak = 0
-    else:
-        # Если игрок продолжает ход, не сбрасываем счетчик
-        pass
-
-    # Clear shot log for the next shot; the caller should also reset it.
+    # Apply foul consequences and possible turn switch.
+    _apply_foul_and_turn_switch(
+        state=state,
+        foul=foul,
+        turn_continues=turn_continues,
+        opp=opp,
+    )
+    # Clearing the shot log itself is handled by the caller (game loop).

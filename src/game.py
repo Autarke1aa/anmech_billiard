@@ -1,7 +1,8 @@
 import sys
-from typing import Dict, List, Optional, Tuple
-import pygame
+from typing import Dict, List, Optional, Tuple, Union
+
 import math
+import pygame
 
 from constants import (
     BALL_RADIUS,
@@ -26,7 +27,7 @@ from constants import (
     STRIPE_BALL_PATH,
     SOLID_BALL_PATH,
     EIGHT_BALL_PATH,
-    ACHIEVEMENT_DISPLAY_TIME
+    ACHIEVEMENT_DISPLAY_TIME,
 )
 from entities import Ball, RailSegment, Table, PlayerGroup
 from physics import (
@@ -54,7 +55,7 @@ from ui import (
     draw_object_ball,
     draw_info_button,
     draw_info_panel,
-    draw_achievement
+    draw_achievement,
 )
 from rules import (
     BallGroup,
@@ -66,441 +67,620 @@ from rules import (
     register_first_hit,
     resolve_shot,
 )
-
 from sound_manager import SoundManager
 
 
-def run() -> None:
-    """Main game loop.
-
-    Initializes Pygame, loads resources, creates table and cue ball, then runs
-    the event / update / render loop until the user closes the window.
-    """
-    pygame.init()
-    pygame.mixer.quit()
-
-    # Sound settings
-    pygame.mixer.pre_init(
-        frequency=44100,
-        size=-16,
-        channels=2,
-        buffer=1024
-    )
-    pygame.mixer.init()
-
-    screen = pygame.display.set_mode(WINDOW_SIZE)
-    pygame.display.set_caption("Billiard Game – rails & jaws")
-    clock = pygame.time.Clock()
-
-    sound_manager = SoundManager()
-
-    # images
+def _load_image_or_exit(path: str, *, alpha: bool) -> pygame.Surface:
+    """Load an image or terminate the program with an error message."""
     try:
-        table_image_raw = pygame.image.load(TABLE_IMAGE_PATH).convert()
-    except pygame.error as exc:
-        print(f"Could not load table image '{TABLE_IMAGE_PATH}': {exc}")
-        pygame.quit()
-        sys.exit(1)
-
-    table_image = pygame.transform.smoothscale(table_image_raw, WINDOW_SIZE)
-
-    try:
-        cue_raw = pygame.image.load(CUE_IMAGE_PATH).convert_alpha()
-    except pygame.error as exc:
-        print(f"Could not load cue image '{CUE_IMAGE_PATH}': {exc}")
-        pygame.quit()
-        sys.exit(1)
-
-    cue_image = pygame.transform.smoothscale(cue_raw, (800, 150))
-
-    try:
-        cueball_raw = pygame.image.load(CUEBALL_IMAGE_PATH).convert_alpha()
-    except pygame.error as exc:
-        print(f"Could not load cueball image '{CUEBALL_IMAGE_PATH}': {exc}")
-        pygame.quit()
-        sys.exit(1)
-
-    cueball_image = pygame.transform.smoothscale(
-        cueball_raw,
-        (BALL_RADIUS * 2, BALL_RADIUS * 2),
-    )
-
-    ball_images: Dict[int, pygame.Surface] = {}
-    for number in range(1, 16):
-        if number == 8:
-            path = EIGHT_BALL_PATH
-        elif number < 8:
-            path = STRIPE_BALL_PATH
+        if alpha:
+            surf = pygame.image.load(path).convert_alpha()
         else:
-            path = SOLID_BALL_PATH
+            surf = pygame.image.load(path).convert()
+    except pygame.error as exc:
+        print(f"Could not load image '{path}': {exc}")
+        pygame.quit()
+        sys.exit(1)
+    return surf
 
-        try:
-            raw = pygame.image.load(path).convert_alpha()
-        except pygame.error as exc:
-            print(f"Could not load object ball image '{path}': {exc}")
-            pygame.quit()
-            sys.exit(1)
 
-        image = pygame.transform.smoothscale(
-            raw, (BALL_RADIUS * 2, BALL_RADIUS * 2),)
-        ball_images[number] = image
+class GameApp:
+    """High-level controller for the billiard game."""
 
-    font = pygame.font.SysFont(None, 28)
-    coord_font = pygame.font.SysFont(None, 22)  # for mouse coordinates
+    def __init__(self) -> None:
+        # Pygame and mixer initialization
+        pygame.init()
+        pygame.mixer.quit()
 
-    # Info button in the bottom-left corner
-    info_button_rect = pygame.Rect(20, WINDOW_SIZE[1] - 60, 90, 30)
-    show_info = False
+        # Sound settings
+        pygame.mixer.pre_init(
+            frequency=44100,
+            size=-16,
+            channels=2,
+            buffer=1024,
+        )
+        pygame.mixer.init()
 
-    table = Table(
-        left=TABLE_LEFT,
-        right=TABLE_RIGHT,
-        top=TABLE_TOP,
-        bottom=TABLE_BOTTOM,
-    )
+        self.screen = pygame.display.set_mode(WINDOW_SIZE)
+        pygame.display.set_caption("Billiard Game – rails & jaws")
+        self.clock = pygame.time.Clock()
+        self.sound_manager = SoundManager()
 
-    # Full 8-ball state: cue ball + rack
-    state: EightBallState = create_eightball_state(table)
-    cue_ball: Ball = state.balls[0].ball
+        # Images and fonts
+        (
+            self.table_image,
+            self.cue_image,
+            self.cueball_image,
+            self.ball_images,
+            self.font,
+            self.coord_font,
+        ) = self._load_images_and_fonts()
 
-    pockets = create_standard_pockets(table, POCKET_RADIUS)
+        # Info button in the bottom-left corner
+        self.info_button_rect = pygame.Rect(20, WINDOW_SIZE[1] - 60, 90, 30)
+        self.show_info = False
 
-    rail_segments: List[RailSegment] = [
-        # Jaws (rail segments) for all the pockets
+        # Table geometry and physical objects
+        self.table = Table(
+            left=TABLE_LEFT,
+            right=TABLE_RIGHT,
+            top=TABLE_TOP,
+            bottom=TABLE_BOTTOM,
+        )
 
-        # MIDDLE POCKETS (top and bottom)
-        # Top middle pocket
-        RailSegment(736, 158, 749, 149),  # left jaw, top
-        RailSegment(864, 158, 853, 151),  # right jaw, top
+        # Full 8-ball state: cue ball + rack
+        self.state: EightBallState = create_eightball_state(self.table)
+        self.cue_ball: Ball = self.state.balls[0].ball
 
-        # Bottom middle pocket
-        RailSegment(736, 838, 750, 849),  # left jaw, bottom
-        RailSegment(864, 838, 850, 849),  # right jaw, bottom
+        self.pockets = create_standard_pockets(self.table, POCKET_RADIUS)
+        self.rail_segments: List[RailSegment] = self._create_rail_segments()
 
-        # CORNER POCKETS
-        # Top left corner pocket
-        RailSegment(170, 216, 141, 194),  # left jaw
-        RailSegment(238, 155, 218, 126),  # right jaw
+        # Aiming state
+        self.aiming_angle: float = 0.0  # Angle in radians
+        self.shot_power: float = MIN_POWER  # Initial shot power
 
-        # Top right corner pocket
-        RailSegment(1363, 155, 1382, 128),  # left jaw
-        RailSegment(1427, 220, 1457, 192),  # right jaw
+        # Messages about potted balls
+        self.last_potted_time: Optional[float] = None
+        self.last_potted_text: Optional[str] = None
+        self.pot_message_duration: float = 1.0
 
-        # Bottom left corner pocket
-        RailSegment(170, 780, 140, 805),  # left jaw
-        RailSegment(242, 841, 218, 874),  # right jaw
+        # Sound parameters (cooldowns for wall / ball collisions)
+        self.ball_hit_cooldown: float = 0.02
+        self.collision_cooldown: float = 0.05
 
-        # Bottom right corner pocket
-        RailSegment(1360, 840, 1380, 870),  # left jaw
-        RailSegment(1427, 780, 1460, 807),  # right jaw
-    ]
+        # Initialise times so that the very first collision is NOT suppressed
+        self.last_collision_time: float = -self.collision_cooldown
+        self.last_ball_hit_time: float = -self.ball_hit_cooldown
 
-    aiming_angle: float = 0.0  # Angle in radians
-    shot_power: float = MIN_POWER  # Initial shot power
+        # Points where you right-clicked (for calibration)
+        self.calibration_points: List[Tuple[int, int]] = []
 
-    last_potted_time: Optional[float] = None
-    last_potted_text: Optional[str] = None
-    POT_MESSAGE_DURATION: float = 1.0
-
-    # Sound parameters
-    last_collision_time = 0.0
-    last_ball_hit_time = 0.0
-    BALL_HIT_COOLDOWN = 0.02
-    COLLISION_COOLDOWN = 0.05
-
-    # points where you right-clicked (for calibration)
-    calibration_points: List[Tuple[int, int]] = []
-    running = True
-    total_time = 0.0
-    shot_in_progress: bool = False
-
-    # Achievements
-    achievement_display_start: Optional[float] = None
-    achievement_display_progress: float = 0.0
-    achievement_just_unlocked: bool = False
-
-    while running:
-        dt_ms = clock.tick(FPS)
-        dt = dt_ms / 1000.0
-        total_time += dt
+        self.running: bool = True
+        self.total_time: float = 0.0
+        self.shot_in_progress: bool = False
 
         # Achievements
-        three_in_a_row_achievement = state.achievements[0]
-        if (three_in_a_row_achievement.unlocked_by is not None and
-            three_in_a_row_achievement.unlocked_time is None and
-                not achievement_just_unlocked):
-            # Acievement unlocked
-            three_in_a_row_achievement.unlocked_time = total_time
-            achievement_display_start = total_time
-            achievement_display_progress = 0.0
-            achievement_just_unlocked = True
-            sound_manager.play_achievement()  # Playing sound
+        self.achievement_display_start: Optional[float] = None
+        self.achievement_display_progress: float = 0.0
+        self.achievement_just_unlocked: bool = False
 
-        if achievement_display_start is not None:
-            elapsed = total_time - achievement_display_start
-            achievement_display_progress = min(elapsed / 0.5, 1.0)
+    # ---------------------- Setup helpers -----------------------------
 
-            if elapsed > ACHIEVEMENT_DISPLAY_TIME:
-                achievement_display_start = None
-                achievement_display_progress = 0.0
+    def _load_images_and_fonts(
+        self,
+    ) -> Tuple[
+        pygame.Surface,
+        pygame.Surface,
+        pygame.Surface,
+        Dict[int, pygame.Surface],
+        pygame.font.Font,
+        pygame.font.Font,
+    ]:
+        """Load all images and fonts used by the game."""
+        # Table image
+        table_raw = _load_image_or_exit(TABLE_IMAGE_PATH, alpha=False)
+        table_image = pygame.transform.smoothscale(table_raw, WINDOW_SIZE)
 
-        # EVENT HANDLING
+        # Cue image
+        cue_raw = _load_image_or_exit(CUE_IMAGE_PATH, alpha=True)
+        cue_image = pygame.transform.smoothscale(cue_raw, (800, 150))
+
+        # Cue ball sprite
+        cueball_raw = _load_image_or_exit(CUEBALL_IMAGE_PATH, alpha=True)
+        cueball_image = pygame.transform.smoothscale(
+            cueball_raw,
+            (BALL_RADIUS * 2, BALL_RADIUS * 2),
+        )
+
+        # Object ball images (1–15)
+        ball_images: Dict[int, pygame.Surface] = {}
+        for number in range(1, 16):
+            if number == 8:
+                path = EIGHT_BALL_PATH
+            elif number < 8:
+                path = STRIPE_BALL_PATH
+            else:
+                path = SOLID_BALL_PATH
+
+            raw = _load_image_or_exit(path, alpha=True)
+            image = pygame.transform.smoothscale(
+                raw,
+                (BALL_RADIUS * 2, BALL_RADIUS * 2),
+            )
+            ball_images[number] = image
+
+        font = pygame.font.SysFont(None, 28)
+        coord_font = pygame.font.SysFont(None, 22)  # for mouse coordinates
+        return table_image, cue_image, cueball_image, ball_images, font, coord_font
+
+    def _create_rail_segments(self) -> List[RailSegment]:
+        """Create all custom rail segments (jaws) for the pockets."""
+        return [
+            # Jaws (rail segments) for all the pockets
+
+            # MIDDLE POCKETS (top and bottom)
+            # Top middle pocket
+            RailSegment(736, 158, 749, 149),  # left jaw, top
+            RailSegment(864, 158, 853, 151),  # right jaw, top
+
+            # Bottom middle pocket
+            RailSegment(736, 838, 750, 849),  # left jaw, bottom
+            RailSegment(864, 838, 850, 849),  # right jaw, bottom
+
+            # CORNER POCKETS
+            # Top left corner pocket
+            RailSegment(170, 216, 141, 194),  # left jaw
+            RailSegment(238, 155, 218, 126),  # right jaw
+
+            # Top right corner pocket
+            RailSegment(1363, 155, 1382, 128),  # left jaw
+            RailSegment(1427, 220, 1457, 192),  # right jaw
+
+            # Bottom left corner pocket
+            RailSegment(170, 780, 140, 805),  # left jaw
+            RailSegment(242, 841, 218, 874),  # right jaw
+
+            # Bottom right corner pocket
+            RailSegment(1360, 840, 1380, 870),  # left jaw
+            RailSegment(1427, 780, 1460, 807),  # right jaw
+        ]
+
+    # ------------------------ Main loop -------------------------------
+
+    def run(self) -> None:
+        """Main game loop."""
+        while self.running:
+            dt_ms = self.clock.tick(FPS)
+            dt = dt_ms / 1000.0
+            self.total_time += dt
+
+            # Update internal state for achievements
+            self._update_achievements_state()
+
+            # EVENT HANDLING
+            self._handle_events()
+
+            # PHYSICS UPDATE
+            self._update_physics(dt)
+
+            # RENDER
+            self._render_frame()
+
+        pygame.quit()
+        sys.exit()
+
+    # ---------------------- Event handling ----------------------------
+
+    def _handle_events(self) -> None:
+        """Process all pending Pygame events."""
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                running = False
-
+                self.running = False
             elif event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_m:
-                    is_muted = sound_manager.toggle_mute()
-                    print(f"Звук {'выключен' if is_muted else 'включен'}")
-
+                self._handle_keydown(event)
             elif event.type == pygame.MOUSEBUTTONDOWN:
-                if event.button == 1 and info_button_rect.collidepoint(event.pos):
-                    show_info = not show_info
-                    continue
-
-                # RIGHT CLICK: calibration point
-                if event.button == 3:
-                    x, y = event.pos
-                    calibration_points.append((x, y))
-                    print(f"CALIBRATION CLICK at (x={x}, y={y})")
-                    continue
-
+                self._handle_mousebuttondown(event)
             elif event.type == pygame.MOUSEBUTTONUP:
-                if event.button == 1 and not state.game_over:
-                    # If we released on the info button, do not shoot
-                    if info_button_rect.collidepoint(event.pos):
-                        continue
-
-                    # Start a new shot only if the cue ball is at rest
-                    if (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
-                        vx = math.cos(aiming_angle) * shot_power
-                        vy = math.sin(aiming_angle) * shot_power
-                        cue_ball.set_velocity(vx, vy)
-
-                        shot_in_progress = True
-                        state.shot_log = ShotLog()
-
-                        # Воспроизводим звук удара кием СРАЗУ
-                        mouse_x, mouse_y = pygame.mouse.get_pos()
-                        distance = ((mouse_x - cue_ball.x) ** 2 +
-                                    (mouse_y - cue_ball.y) ** 2) ** 0.5
-                        power_factor = min(distance / 300.0, 1.0)
-                        sound_manager.play_cue_hit(power_factor)
-
-                        shot_power = MIN_POWER
-
+                self._handle_mousebuttonup(event)
             elif event.type == pygame.MOUSEMOTION:
-                # Updating the aiming angle
-                if (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
-                    mouse_x, mouse_y = event.pos
-                    dx = mouse_x - cue_ball.x
-                    dy = mouse_y - cue_ball.y
-                    aiming_angle = math.atan2(dy, dx)
-
+                self._handle_mousemotion(event)
             elif event.type == pygame.MOUSEWHEEL:
-                # Regulating the shot power
-                if (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
-                    if event.y > 0:  # Scroll up for bigger shot power
-                        shot_power = min(
-                            shot_power + POWER_INCREMENT, MAX_POWER)
-                    elif event.y < 0:  # Scroll down for smaller shot power
-                        shot_power = max(
-                            shot_power - POWER_INCREMENT, MIN_POWER)
+                self._handle_mousewheel(event)
 
-        # PHYSICS UPDATE
-        if shot_in_progress:
-            # Update all non-pocketed balls
-            for info in state.balls.values():
-                if info.pocketed:
-                    continue
+    def _handle_keydown(self, event: pygame.event.Event) -> None:
+        """Handle key presses (mute toggle, etc.)."""
+        if event.key == pygame.K_m:
+            is_muted = self.sound_manager.toggle_mute()
+            print(f"Sound {'muted' if is_muted else 'unmuted'}")
 
-                ball = info.ball
-                old_vx, old_vy = ball.vx, ball.vy
-                update_position(ball, dt)
-                apply_friction(ball, FRICTION_COEFF, dt, MIN_SPEED)
-                handle_wall_collision(ball, table)
-                handle_segment_collisions(ball, rail_segments)
+    def _handle_mousebuttondown(self, event: pygame.event.Event) -> None:
+        """Handle mouse button presses."""
+        # LEFT CLICK: toggle info button
+        if event.button == 1 and self.info_button_rect.collidepoint(event.pos):
+            self.show_info = not self.show_info
+            return
 
-                # Проверяем столкновение с бортом для каждого шара
-                if (old_vx != ball.vx or old_vy != ball.vy) and total_time - last_collision_time > COLLISION_COOLDOWN:
-                    # Вычисляем скорость удара
-                    impact_speed = ((old_vx - ball.vx) ** 2 +
-                                    (old_vy - ball.vy) ** 2) ** 0.5
-                    if impact_speed > 50:  # Минимальная скорость для звука
-                        sound_manager.play_rail_hit(impact_speed / 1000.0)
-                        last_collision_time = total_time
+        # RIGHT CLICK: calibration point
+        if event.button == 3:
+            x, y = event.pos
+            self.calibration_points.append((x, y))
+            print(f"CALIBRATION CLICK at (x={x}, y={y})")
 
-                if is_ball_potted(ball, pockets):
-                    info.pocketed = True
-                    state.shot_log.pocketed.append(info.number)
-                    if info.group is BallGroup.CUE:
-                        state.shot_log.scratch = True
-                        # Воспроизводим звук попадания в лузу для каждого забитого шара
-                    sound_manager.play_pocket()
+    def _handle_mousebuttonup(self, event: pygame.event.Event) -> None:
+        """Handle mouse button releases (shooting)."""
+        # LEFT CLICK: aiming / shooting
+        if event.button != 1:
+            return
 
-            # Ball–ball collisions, with callback for first hit
-            active_balls = [
-                info.ball for info in state.balls.values()
-                if not info.pocketed
-            ]
+        # Do not shoot if we released on the info button
+        if self.info_button_rect.collidepoint(event.pos):
+            return
 
-            def on_ball_collision(a: Ball, b: Ball) -> None:
-                """Коллбэк для обработки соударения шаров"""
-                register_first_hit(state, a, b)
+        # Do not shoot if the game is already over
+        if self.state.game_over:
+            return
 
-                # Воспроизведение звука соударения шаров
-                nonlocal last_ball_hit_time, total_time
-                if total_time - last_ball_hit_time > BALL_HIT_COOLDOWN:
-                    # Вычисляем относительную скорость для определения громкости
-                    rel_velocity = math.hypot(a.vx - b.vx, a.vy - b.vy)
-                    # Нормализуем громкость (максимум при скорости 1000 пикселей/сек)
-                    volume_factor = min(rel_velocity / 1000.0, 1.0)
-                    sound_manager.play_ball_hit(volume_factor)
-                    last_ball_hit_time = total_time
+        # Do not shoot if a shot is already in progress
+        if self.shot_in_progress:
+            return
 
-            handle_ball_collisions(
-                active_balls,
-                on_collision=on_ball_collision,
-            )
+        # Start a new shot only if the cue ball is at rest
+        if (self.cue_ball.vx, self.cue_ball.vy) != (0.0, 0.0):
+            return
 
-            # Check end of shot
-            if all_balls_stopped(state, MIN_SPEED):
-                shot_in_progress = False
+        # Compute shot velocity from angle and current power
+        vx = math.cos(self.aiming_angle) * self.shot_power
+        vy = math.sin(self.aiming_angle) * self.shot_power
+        self.cue_ball.set_velocity(vx, vy)
 
-                # Reset last message by default
-                last_potted_time = None
-                last_potted_text = None
+        self.shot_in_progress = True
+        self.state.shot_log = ShotLog()
 
-                # Apply rules (may set game_over and winner)
-                resolve_shot(state)
+        # Play cue hit sound immediately
+        # Compute hit strength based on distance from ball to mouse
+        mouse_x, mouse_y = pygame.mouse.get_pos()
+        dx = mouse_x - self.cue_ball.x
+        dy = mouse_y - self.cue_ball.y
+        distance = (dx * dx + dy * dy) ** 0.5
+        # Normalize power factor to [0, 1]
+        power_factor = min(distance / 300.0, 1.0)
+        self.sound_manager.play_cue_hit(power_factor)
 
-                if state.shot_log.pocketed:
-                    last_potted_time = total_time
+        # Reset power for the next shot
+        self.shot_power = MIN_POWER
 
-                    # 8-ball potted and game decided
-                    if (
-                        8 in state.shot_log.pocketed
-                        and state.game_over
-                        and state.winner is not None
-                    ):
-                        last_potted_text = (
-                            f"BLACK BALL POTTED – PLAYER {state.winner + 1} WON"
-                        )
-                    # Otherwise, just a scratch message
-                    elif state.shot_log.scratch:
-                        last_potted_text = "Cue ball potted – reset to center"
+    def _handle_mousemotion(self, event: pygame.event.Event) -> None:
+        """Update aiming angle while cue ball is at rest."""
+        if (self.cue_ball.vx, self.cue_ball.vy) != (0.0, 0.0):
+            return
 
-                # Cue ball may have been reset; refresh shortcut
-                cue_ball = state.balls[0].ball
+        mouse_x, mouse_y = event.pos
+        dx = mouse_x - self.cue_ball.x
+        dy = mouse_y - self.cue_ball.y
+        self.aiming_angle = math.atan2(dy, dx)
 
-                # Clear log for next shot
-                state.shot_log = ShotLog()
+    def _handle_mousewheel(self, event: pygame.event.Event) -> None:
+        """Adjust shot power with mouse wheel while the cue ball is at rest."""
+        if (self.cue_ball.vx, self.cue_ball.vy) != (0.0, 0.0):
+            return
 
-        # RENDER
-        draw_table(screen, table_image)
+        # Regulating the shot power
+        if event.y > 0:  # Scroll up for bigger shot power
+            self.shot_power = min(self.shot_power + POWER_INCREMENT, MAX_POWER)
+        elif event.y < 0:  # Scroll down for smaller shot power
+            self.shot_power = max(self.shot_power - POWER_INCREMENT, MIN_POWER)
+
+    # ------------------------- Physics --------------------------------
+
+    def _update_physics(self, dt: float) -> None:
+        """Advance simulation for all balls if a shot is in progress."""
+        if not self.shot_in_progress:
+            return
+
+        # Update all non-pocketed balls
+        self._update_ball_positions(dt)
+
+        # Ball–ball collisions, with callback for first hit
+        self._handle_ball_collisions()
+
+        # Check end of shot and apply rules
+        self._check_end_of_shot()
+
+    def _update_ball_positions(self, dt: float) -> None:
+        """Move balls, apply friction, walls, rails, potting, and sounds."""
+        for info in self.state.balls.values():
+            if info.pocketed:
+                continue
+
+            ball = info.ball
+            old_vx, old_vy = ball.vx, ball.vy
+
+            update_position(ball, dt)
+            apply_friction(ball, FRICTION_COEFF, dt, MIN_SPEED)
+            handle_wall_collision(ball, self.table)
+            handle_segment_collisions(ball, self.rail_segments)
+
+            # Check collision with rail for each ball
+            if (
+                (old_vx != ball.vx or old_vy != ball.vy)
+                and self.total_time - self.last_collision_time > self.collision_cooldown
+            ):
+                # Compute impact speed
+                impact_speed = math.hypot(old_vx - ball.vx, old_vy - ball.vy)
+                # Minimum impact speed to trigger sound
+                if impact_speed > 50.0:
+                    self.sound_manager.play_rail_hit(impact_speed / 1000.0)
+                    self.last_collision_time = self.total_time
+
+            # Check whether the ball is potted
+            if is_ball_potted(ball, self.pockets):
+                info.pocketed = True
+                self.state.shot_log.pocketed.append(info.number)
+                if info.group is BallGroup.CUE:
+                    self.state.shot_log.scratch = True
+                # Play pocket sound for each potted ball
+                self.sound_manager.play_pocket()
+
+    def _handle_ball_collisions(self) -> None:
+        """Handle ball–ball collisions with callback for first hit and sound."""
+        active_balls = [
+            info.ball for info in self.state.balls.values()
+            if not info.pocketed
+        ]
+
+        handle_ball_collisions(
+            active_balls,
+            on_collision=self._on_ball_collision,
+        )
+
+    def _on_ball_collision(self, a: Ball, b: Ball) -> None:
+        """Callback to process ball–ball collisions."""
+        # Register first hit for the rules engine
+        register_first_hit(self.state, a, b)
+
+        # Play sound for ball–ball collision with a short cooldown
+        if self.total_time - self.last_ball_hit_time <= self.ball_hit_cooldown:
+            return
+
+        # Compute relative velocity to determine volume
+        rel_velocity = math.hypot(a.vx - b.vx, a.vy - b.vy)
+        # Normalize volume (maximum around speed 1000 pixels / second)
+        volume_factor = min(rel_velocity / 1000.0, 1.0)
+        self.sound_manager.play_ball_hit(volume_factor)
+        self.last_ball_hit_time = self.total_time
+
+    def _check_end_of_shot(self) -> None:
+        """Determine if all balls stopped and apply rule resolution."""
+        if not all_balls_stopped(self.state, MIN_SPEED):
+            return
+
+        self.shot_in_progress = False
+
+        # Reset last message by default
+        self.last_potted_time = None
+        self.last_potted_text = None
+
+        # Apply rules (may set game_over and winner)
+        resolve_shot(self.state)
+
+        if self.state.shot_log.pocketed:
+            self.last_potted_time = self.total_time
+
+            # 8-ball potted and game decided
+            if (
+                8 in self.state.shot_log.pocketed
+                and self.state.game_over
+                and self.state.winner is not None
+            ):
+                self.last_potted_text = (
+                    f"BLACK BALL POTTED – PLAYER {self.state.winner + 1} WON"
+                )
+            # Otherwise, just a scratch message
+            elif self.state.shot_log.scratch:
+                self.last_potted_text = "Cue ball potted – reset to center"
+
+        # Cue ball may have been reset; refresh shortcut
+        self.cue_ball = self.state.balls[0].ball
+
+        # Clear log for next shot
+        self.state.shot_log = ShotLog()
+
+    # ---------------------- Achievements ------------------------------
+
+    def _update_achievements_state(self) -> None:
+        """Update internal timers and state for achievements."""
+        three_in_a_row_achievement = self.state.achievements[0]
+
+        # Achievement unlocked just now
+        if (
+            three_in_a_row_achievement.unlocked_by is not None
+            and three_in_a_row_achievement.unlocked_time is None
+            and not self.achievement_just_unlocked
+        ):
+            # Achievement unlocked
+            three_in_a_row_achievement.unlocked_time = self.total_time
+            self.achievement_display_start = self.total_time
+            self.achievement_display_progress = 0.0
+            self.achievement_just_unlocked = True
+            self.sound_manager.play_achievement()  # Playing achievement sound
+
+        if self.achievement_display_start is None:
+            return
+
+        elapsed = self.total_time - self.achievement_display_start
+        self.achievement_display_progress = min(elapsed / 0.5, 1.0)
+
+        if elapsed > ACHIEVEMENT_DISPLAY_TIME:
+            self.achievement_display_start = None
+            self.achievement_display_progress = 0.0
+
+    # ----------------------- Rendering --------------------------------
+
+    def _render_frame(self) -> None:
+        """Draw one full frame to the screen."""
+        draw_table(self.screen, self.table_image)
 
         # DEBUG OVERLAYS
         if DEBUG_OVERLAYS:
-            draw_playfield_debug(screen, table)
-            draw_pockets_debug(screen, pockets)
-            draw_rail_segments_debug(screen, rail_segments)
+            draw_playfield_debug(self.screen, self.table)
+            draw_pockets_debug(self.screen, self.pockets)
+            draw_rail_segments_debug(self.screen, self.rail_segments)
 
         # Draw all balls
-        for info in state.balls.values():
+        self._render_balls()
+
+        # Draw cue and power bar only when not moving
+        self._render_cue_and_power()
+
+        # Potted ball message
+        self._render_potted_message()
+
+        # Info button + optional info panel
+        self._render_info_panel()
+
+        # Debug overlays (mouse coords and calibration points)
+        self._render_debug_overlays()
+
+        # Achievement display
+        self._render_achievements()
+
+        # HUD: show potted ball counts for each player
+        self._render_hud()
+
+        pygame.display.flip()
+
+    def _render_balls(self) -> None:
+        """Draw cue ball and all non-pocketed object balls."""
+        for info in self.state.balls.values():
             if info.pocketed:
                 continue
 
             if info.number == 0:
                 # Cue ball uses its own sprite
-                draw_ball(screen, info.ball, cueball_image)
+                draw_ball(self.screen, info.ball, self.cueball_image)
             else:
                 # Object balls 1–15 use individual sprites from assets
-                image = ball_images.get(info.number)
+                image = self.ball_images.get(info.number)
                 if image is not None:
-                    draw_object_ball(screen, info.ball, image)
+                    draw_object_ball(self.screen, info.ball, image)
                 else:
                     # Fallback: draw nothing if the image is missing
                     pass
 
-        # Draw cue and power bar only when not moving
-        if not shot_in_progress and (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
-            draw_cue(
-                screen,
-                cue_image,
-                cue_ball,
-                aiming_angle,
-                shot_power,
-                MAX_POWER,
+    def _render_cue_and_power(self) -> None:
+        """Draw cue and power indicator when no balls are moving."""
+        if self.shot_in_progress:
+            return
+        if (self.cue_ball.vx, self.cue_ball.vy) != (0.0, 0.0):
+            return
+
+        draw_cue(
+            self.screen,
+            self.cue_image,
+            self.cue_ball,
+            self.aiming_angle,
+            self.shot_power,
+            MAX_POWER,
+        )
+        draw_power_indicator(
+            self.screen,
+            self.font,
+            self.shot_power,
+            MIN_POWER,
+            MAX_POWER,
+        )
+
+    def _render_potted_message(self) -> None:
+        """Show last potted message for a short time, or permanently if game over."""
+        if self.last_potted_time is None or self.last_potted_text is None:
+            return
+
+        # If the game is over, keep the message; otherwise, hide after a delay
+        if self.state.game_over:
+            draw_potted_message(
+                self.screen,
+                self.font,
+                self.last_potted_text,
             )
-            draw_power_indicator(
-                screen,
-                font,
-                shot_power,
-                MIN_POWER,
-                MAX_POWER,
+            return
+
+        if self.total_time - self.last_potted_time < self.pot_message_duration:
+            draw_potted_message(
+                self.screen,
+                self.font,
+                self.last_potted_text,
             )
+        else:
+            self.last_potted_time = None
+            self.last_potted_text = None
 
-        if last_potted_time is not None and last_potted_text is not None:
-            # If the game is over, keep the message; otherwise, hide after a delay
-            if state.game_over or (total_time - last_potted_time < POT_MESSAGE_DURATION):
-                draw_potted_message(
-                    screen,
-                    font,
-                    last_potted_text,
-                )
-            else:
-                last_potted_time = None
-                last_potted_text = None
+    def _render_info_panel(self) -> None:
+        """Draw info button and, if open, the info panel with rules."""
+        draw_info_button(self.screen, self.font,
+                         self.info_button_rect, self.show_info)
+        if self.show_info:
+            draw_info_panel(self.screen, self.font)
 
-        # Info button + optional info panel
-        draw_info_button(screen, font, info_button_rect, show_info)
-        if show_info:
-            draw_info_panel(screen, font)
-
-        # draw mouse coordinates overlay
+    def _render_debug_overlays(self) -> None:
+        """Draw mouse coordinates and calibration points."""
+        # Draw mouse coordinates overlay
         if SHOW_CURSOR:
-            draw_mouse_coords(screen, coord_font)
+            draw_mouse_coords(self.screen, self.coord_font)
+        # Draw calibration points
+        if self.calibration_points:
+            draw_calibration_points(self.screen, self.calibration_points)
 
-        # Achievement display
-        if (achievement_display_start is not None and
-                three_in_a_row_achievement.unlocked_by is not None):
+    def _render_achievements(self) -> None:
+        """Draw achievement banner if any achievement is being shown."""
+        if (
+            self.achievement_display_start is None
+            or not self.state.achievements
+        ):
+            return
 
-            elapsed = total_time - achievement_display_start
-            if elapsed > ACHIEVEMENT_DISPLAY_TIME - 0.5:
-                hide_progress = (
-                    elapsed - (ACHIEVEMENT_DISPLAY_TIME - 0.5)) / 0.5
-                display_progress = 1.0 - hide_progress
-            else:
-                display_progress = achievement_display_progress
+        three_in_a_row_achievement = self.state.achievements[0]
+        if three_in_a_row_achievement.unlocked_by is None:
+            return
 
-            draw_achievement(
-                screen,
-                font,
-                three_in_a_row_achievement.unlocked_by,
-                three_in_a_row_achievement.name,
-                three_in_a_row_achievement.description,
-                display_progress
-            )
+        elapsed = self.total_time - self.achievement_display_start
+        if elapsed > ACHIEVEMENT_DISPLAY_TIME - 0.5:
+            hide_progress = (
+                elapsed - (ACHIEVEMENT_DISPLAY_TIME - 0.5)
+            ) / 0.5
+            display_progress = 1.0 - hide_progress
+        else:
+            display_progress = self.achievement_display_progress
 
-         # --- HUD: show potted ball counts for each player ---
+        draw_achievement(
+            self.screen,
+            self.font,
+            three_in_a_row_achievement.unlocked_by,
+            three_in_a_row_achievement.name,
+            three_in_a_row_achievement.description,
+            display_progress,
+        )
+
+    def _render_hud(self) -> None:
+        """Show how many balls each player has left and whose turn it is."""
+        # --- HUD: show potted ball counts for each player ---
         solids_potted = sum(
             1 for i in range(1, 8)
-            if state.balls[i].pocketed
+            if self.state.balls[i].pocketed
         )
         stripes_potted = sum(
             1 for i in range(9, 16)
-            if state.balls[i].pocketed
+            if self.state.balls[i].pocketed
         )
 
-        player0_group = state.player_groups[1]
-        player1_group = state.player_groups[0]
+        # Note: player_groups[1] is Player 1, [0] is Player 2 (kept as in original)
+        player0_group = self.state.player_groups[1]
+        player1_group = self.state.player_groups[0]
 
         # Count remaining balls for each player (only after groups assigned)
-        def remaining(player_group):
+        def remaining(player_group: PlayerGroup) -> Union[int, str]:
             if player_group == PlayerGroup.SOLIDS:
                 return 7 - solids_potted
-            elif player_group == PlayerGroup.STRIPES:
+            if player_group == PlayerGroup.STRIPES:
                 return 7 - stripes_potted
             return "-"
 
@@ -508,19 +688,23 @@ def run() -> None:
         p0_text = f"Player 1 ({player0_group.name}): {remaining(player0_group)} left"
         p1_text = f"Player 2 ({player1_group.name}): {remaining(player1_group)} left"
 
-        p0_surf = font.render(p0_text, True, hud_color)
-        p1_surf = font.render(p1_text, True, hud_color)
+        p0_surf = self.font.render(p0_text, True, hud_color)
+        p1_surf = self.font.render(p1_text, True, hud_color)
 
-        screen.blit(p0_surf, (60, 20))
-        screen.blit(p1_surf, (1250, 20))
+        self.screen.blit(p0_surf, (60, 20))
+        self.screen.blit(p1_surf, (1250, 20))
 
         # Optionally highlight current player
         current_color = (255, 200, 0)
-        turn_text = font.render(
-            f"Current Player: {state.current_player + 1}", True, current_color)
-        screen.blit(turn_text, (720, 40))
+        turn_text = self.font.render(
+            f"Current Player: {self.state.current_player + 1}",
+            True,
+            current_color,
+        )
+        self.screen.blit(turn_text, (720, 40))
 
-        pygame.display.flip()
 
-    pygame.quit()
-    sys.exit()
+def run() -> None:
+    """Entry point used by main.py to start the game."""
+    app = GameApp()
+    app.run()
