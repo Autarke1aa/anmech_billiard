@@ -195,10 +195,11 @@ def run() -> None:
         RailSegment(1427, 780, 1460, 807),  # right jaw
     ]
 
-    aiming_angle: float = 0.0  # Угол в радианах
-    shot_power: float = MIN_POWER  # Начальная сила
+    aiming_angle: float = 0.0  # Angle in radians
+    shot_power: float = MIN_POWER  # Initial shot power
 
     last_potted_time: Optional[float] = None
+    last_potted_text: Optional[str] = None
     POT_MESSAGE_DURATION: float = 1.0
 
     # Sound parameters
@@ -225,20 +226,20 @@ def run() -> None:
 
         # Achievements
         three_in_a_row_achievement = state.achievements[0]
-        if (three_in_a_row_achievement.unlocked_by is not None and 
+        if (three_in_a_row_achievement.unlocked_by is not None and
             three_in_a_row_achievement.unlocked_time is None and
-            not achievement_just_unlocked):
+                not achievement_just_unlocked):
             # Acievement unlocked
             three_in_a_row_achievement.unlocked_time = total_time
             achievement_display_start = total_time
             achievement_display_progress = 0.0
             achievement_just_unlocked = True
             sound_manager.play_achievement()  # Playing sound
-        
+
         if achievement_display_start is not None:
             elapsed = total_time - achievement_display_start
             achievement_display_progress = min(elapsed / 0.5, 1.0)
-            
+
             if elapsed > ACHIEVEMENT_DISPLAY_TIME:
                 achievement_display_start = None
                 achievement_display_progress = 0.0
@@ -265,32 +266,29 @@ def run() -> None:
                     print(f"CALIBRATION CLICK at (x={x}, y={y})")
                     continue
 
-            # LEFT CLICK: aiming
             elif event.type == pygame.MOUSEBUTTONUP:
-                if event.button == 1:
+                if event.button == 1 and not state.game_over:
                     # If we released on the info button, do not shoot
                     if info_button_rect.collidepoint(event.pos):
                         continue
 
-                if event.button == 1:
                     # Start a new shot only if the cue ball is at rest
                     if (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
                         vx = math.cos(aiming_angle) * shot_power
                         vy = math.sin(aiming_angle) * shot_power
                         cue_ball.set_velocity(vx, vy)
-                        shot_power = MIN_POWER
 
                         shot_in_progress = True
                         state.shot_log = ShotLog()
 
                         # Воспроизводим звук удара кием СРАЗУ
-                        # Вычисляем силу удара на основе расстояния от шара до мыши
                         mouse_x, mouse_y = pygame.mouse.get_pos()
                         distance = ((mouse_x - cue_ball.x) ** 2 +
                                     (mouse_y - cue_ball.y) ** 2) ** 0.5
-                        # Нормализуем силу
                         power_factor = min(distance / 300.0, 1.0)
                         sound_manager.play_cue_hit(power_factor)
+
+                        shot_power = MIN_POWER
 
             elif event.type == pygame.MOUSEMOTION:
                 # Updating the aiming angle
@@ -370,13 +368,28 @@ def run() -> None:
             if all_balls_stopped(state, MIN_SPEED):
                 shot_in_progress = False
 
-                # Remember if anything was potted for the HUD
+                # Reset last message by default
+                last_potted_time = None
+                last_potted_text = None
+
+                # Apply rules (may set game_over and winner)
+                resolve_shot(state)
+
                 if state.shot_log.pocketed:
                     last_potted_time = total_time
-                else:
-                    last_potted_time = None
 
-                resolve_shot(state)
+                    # 8-ball potted and game decided
+                    if (
+                        8 in state.shot_log.pocketed
+                        and state.game_over
+                        and state.winner is not None
+                    ):
+                        last_potted_text = (
+                            f"BLACK BALL POTTED – PLAYER {state.winner + 1} WON"
+                        )
+                    # Otherwise, just a scratch message
+                    elif state.shot_log.scratch:
+                        last_potted_text = "Cue ball potted – reset to center"
 
                 # Cue ball may have been reset; refresh shortcut
                 cue_ball = state.balls[0].ball
@@ -428,15 +441,17 @@ def run() -> None:
                 MAX_POWER,
             )
 
-        if last_potted_time is not None:
-            if total_time - last_potted_time < POT_MESSAGE_DURATION:
+        if last_potted_time is not None and last_potted_text is not None:
+            # If the game is over, keep the message; otherwise, hide after a delay
+            if state.game_over or (total_time - last_potted_time < POT_MESSAGE_DURATION):
                 draw_potted_message(
                     screen,
                     font,
-                    "Cue ball potted - reset to center",
+                    last_potted_text,
                 )
             else:
                 last_potted_time = None
+                last_potted_text = None
 
         # Info button + optional info panel
         draw_info_button(screen, font, info_button_rect, show_info)
@@ -448,16 +463,17 @@ def run() -> None:
             draw_mouse_coords(screen, coord_font)
 
         # Achievement display
-        if (achievement_display_start is not None and 
-            three_in_a_row_achievement.unlocked_by is not None):
-            
+        if (achievement_display_start is not None and
+                three_in_a_row_achievement.unlocked_by is not None):
+
             elapsed = total_time - achievement_display_start
             if elapsed > ACHIEVEMENT_DISPLAY_TIME - 0.5:
-                hide_progress = (elapsed - (ACHIEVEMENT_DISPLAY_TIME - 0.5)) / 0.5
+                hide_progress = (
+                    elapsed - (ACHIEVEMENT_DISPLAY_TIME - 0.5)) / 0.5
                 display_progress = 1.0 - hide_progress
             else:
                 display_progress = achievement_display_progress
-            
+
             draw_achievement(
                 screen,
                 font,
