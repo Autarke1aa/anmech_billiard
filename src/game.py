@@ -28,6 +28,7 @@ from constants import (
     SOLID_BALL_PATH,
     EIGHT_BALL_PATH,
     ACHIEVEMENT_DISPLAY_TIME,
+    BACKGROUND_COLOR,
 )
 from entities import Ball, RailSegment, Table, PlayerGroup
 from physics import (
@@ -84,6 +85,123 @@ def _load_image_or_exit(path: str, *, alpha: bool) -> pygame.Surface:
     return surf
 
 
+# ----------------------------------------------------------------------
+# Themes
+# ----------------------------------------------------------------------
+
+THEMES: Dict[str, Dict[str, str]] = {
+    "BOTAY": {
+        # current paths from constants (your current look)
+        "table": TABLE_IMAGE_PATH,
+        "cue": CUE_IMAGE_PATH,
+        "cueball": CUEBALL_IMAGE_PATH,
+        "stripe_ball": STRIPE_BALL_PATH,
+        "solid_ball": SOLID_BALL_PATH,
+        "eight_ball": EIGHT_BALL_PATH,
+    },
+    "Christmas": {
+        # replace with your actual Christmas asset paths
+        "table": "assets/christmas_table.png",
+        "cue": "assets/christmas_cue.png",
+        "cueball": "assets/cueball.png",
+        "stripe_ball": "assets/christmas_stripes_ball.png",
+        "solid_ball": "assets/christmas_solid_ball.png",
+        "eight_ball": "assets/flat_eight_ball.png",
+    },
+}
+
+
+def choose_theme(screen: pygame.Surface, clock: pygame.time.Clock) -> Dict[str, str]:
+    """Simple start screen where the player chooses a theme."""
+    font_title = pygame.font.SysFont(None, 72)
+    font_btn = pygame.font.SysFont(None, 40)
+
+    theme_names = ["BOTAY", "Christmas"]
+    selected_idx = 0
+
+    while True:
+        # Layout for buttons
+        btn_width, btn_height = 320, 70
+        spacing = 30
+        total_h = 2 * btn_height + spacing
+
+        center_x = WINDOW_SIZE[0] // 2
+        start_y = WINDOW_SIZE[1] // 2 - total_h // 2
+
+        botay_rect = pygame.Rect(0, 0, btn_width, btn_height)
+        botay_rect.center = (center_x, start_y + btn_height // 2)
+
+        xmas_rect = pygame.Rect(0, 0, btn_width, btn_height)
+        xmas_rect.center = (
+            center_x,
+            start_y + btn_height + spacing + btn_height // 2,
+        )
+
+        # --- events ---
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit(0)
+
+            if event.type == pygame.KEYDOWN:
+                # Keyboard selection
+                if event.key in (pygame.K_UP, pygame.K_w):
+                    selected_idx = (selected_idx - 1) % len(theme_names)
+                elif event.key in (pygame.K_DOWN, pygame.K_s):
+                    selected_idx = (selected_idx + 1) % len(theme_names)
+                elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    return THEMES[theme_names[selected_idx]]
+                elif event.key == pygame.K_1:
+                    return THEMES["BOTAY"]
+                elif event.key == pygame.K_2:
+                    return THEMES["Christmas"]
+
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if botay_rect.collidepoint(event.pos):
+                    return THEMES["BOTAY"]
+                if xmas_rect.collidepoint(event.pos):
+                    return THEMES["Christmas"]
+
+        # --- drawing ---
+        screen.fill(BACKGROUND_COLOR)
+
+        title_surf = font_title.render("Choose Theme", True, (255, 255, 255))
+        title_rect = title_surf.get_rect(
+            center=(WINDOW_SIZE[0] // 2, WINDOW_SIZE[1] // 3)
+        )
+        screen.blit(title_surf, title_rect)
+
+        # draw buttons with highlight
+        for idx, (name, rect) in enumerate(
+            [("BOTAY", botay_rect), ("Christmas", xmas_rect)]
+        ):
+            if idx == selected_idx:
+                color = (220, 200, 60)
+                border = 4
+            else:
+                color = (80, 80, 80)
+                border = 2
+
+            pygame.draw.rect(screen, color, rect, border)
+
+            label = font_btn.render(name, True, (255, 255, 255))
+            label_rect = label.get_rect(center=rect.center)
+            screen.blit(label, label_rect)
+
+        hint = font_btn.render(
+            "↑/↓ + Enter or 1/2, or click the button",
+            True,
+            (200, 200, 200),
+        )
+        hint_rect = hint.get_rect(
+            center=(WINDOW_SIZE[0] // 2, WINDOW_SIZE[1] - 80)
+        )
+        screen.blit(hint, hint_rect)
+
+        pygame.display.flip()
+        clock.tick(FPS)
+
+
 class GameApp:
     """High-level controller for the billiard game."""
 
@@ -105,6 +223,10 @@ class GameApp:
         pygame.display.set_caption("Billiard Game – rails & jaws")
         self.clock = pygame.time.Clock()
         self.sound_manager = SoundManager()
+
+        # --- choose theme on the start screen ---
+        self.theme_paths: Dict[str, str] = choose_theme(
+            self.screen, self.clock)
 
         # Images and fonts
         (
@@ -178,29 +300,30 @@ class GameApp:
     ]:
         """Load all images and fonts used by the game."""
         # Table image
-        table_raw = _load_image_or_exit(TABLE_IMAGE_PATH, alpha=False)
+        table_raw = _load_image_or_exit(self.theme_paths["table"], alpha=False)
         table_image = pygame.transform.smoothscale(table_raw, WINDOW_SIZE)
 
         # Cue image
-        cue_raw = _load_image_or_exit(CUE_IMAGE_PATH, alpha=True)
-        cue_image = pygame.transform.smoothscale(cue_raw, (800, 150))
+        cue_raw = _load_image_or_exit(self.theme_paths["cue"], alpha=True)
+        cue_image = pygame.transform.smoothscale(cue_raw, (650, 150))
 
         # Cue ball sprite
-        cueball_raw = _load_image_or_exit(CUEBALL_IMAGE_PATH, alpha=True)
+        cueball_raw = _load_image_or_exit(
+            self.theme_paths["cueball"], alpha=True)
         cueball_image = pygame.transform.smoothscale(
             cueball_raw,
             (BALL_RADIUS * 2, BALL_RADIUS * 2),
         )
 
-        # Object ball images (1–15)
+        # Object balls 1–15
         ball_images: Dict[int, pygame.Surface] = {}
         for number in range(1, 16):
             if number == 8:
-                path = EIGHT_BALL_PATH
+                path = self.theme_paths["eight_ball"]
             elif number < 8:
-                path = STRIPE_BALL_PATH
+                path = self.theme_paths["stripe_ball"]
             else:
-                path = SOLID_BALL_PATH
+                path = self.theme_paths["solid_ball"]
 
             raw = _load_image_or_exit(path, alpha=True)
             image = pygame.transform.smoothscale(
@@ -211,6 +334,7 @@ class GameApp:
 
         font = pygame.font.SysFont(None, 28)
         coord_font = pygame.font.SysFont(None, 22)  # for mouse coordinates
+
         return table_image, cue_image, cueball_image, ball_images, font, coord_font
 
     def _create_rail_segments(self) -> List[RailSegment]:
@@ -438,14 +562,22 @@ class GameApp:
         # Register first hit for the rules engine
         register_first_hit(self.state, a, b)
 
-        # Play sound for ball–ball collision with a short cooldown
+        # Global cooldown so we do not spam sounds
         if self.total_time - self.last_ball_hit_time <= self.ball_hit_cooldown:
             return
 
         # Compute relative velocity to determine volume
         rel_velocity = math.hypot(a.vx - b.vx, a.vy - b.vy)
+        # Ignore ultra-soft taps
+        MIN_BALL_HIT_SPEED = 60.0
+        if rel_velocity < MIN_BALL_HIT_SPEED:
+            return
+
         # Normalize volume (maximum around speed 1000 pixels / second)
         volume_factor = min(rel_velocity / 1000.0, 1.0)
+        if volume_factor < 0.2:
+            volume_factor = 0.2
+
         self.sound_manager.play_ball_hit(volume_factor)
         self.last_ball_hit_time = self.total_time
 
@@ -489,6 +621,9 @@ class GameApp:
 
     def _update_achievements_state(self) -> None:
         """Update internal timers and state for achievements."""
+        if not self.state.achievements:
+            return
+
         three_in_a_row_achievement = self.state.achievements[0]
 
         # Achievement unlocked just now
@@ -563,9 +698,6 @@ class GameApp:
                 image = self.ball_images.get(info.number)
                 if image is not None:
                     draw_object_ball(self.screen, info.ball, image)
-                else:
-                    # Fallback: draw nothing if the image is missing
-                    pass
 
     def _render_cue_and_power(self) -> None:
         """Draw cue and power indicator when no balls are moving."""
@@ -616,8 +748,12 @@ class GameApp:
 
     def _render_info_panel(self) -> None:
         """Draw info button and, if open, the info panel with rules."""
-        draw_info_button(self.screen, self.font,
-                         self.info_button_rect, self.show_info)
+        draw_info_button(
+            self.screen,
+            self.font,
+            self.info_button_rect,
+            self.show_info,
+        )
         if self.show_info:
             draw_info_panel(self.screen, self.font)
 
@@ -685,8 +821,8 @@ class GameApp:
             return "-"
 
         hud_color = (255, 255, 255)
-        p0_text = f"Player 1 ({player0_group.name}): {remaining(player0_group)} left"
-        p1_text = f"Player 2 ({player1_group.name}): {remaining(player1_group)} left"
+        p0_text = f"Player 1 -- {player0_group.name}"
+        p1_text = f"Player 2 -- {player1_group.name}"
 
         p0_surf = self.font.render(p0_text, True, hud_color)
         p1_surf = self.font.render(p1_text, True, hud_color)
