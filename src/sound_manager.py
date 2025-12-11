@@ -4,10 +4,12 @@ from constants import (
     SOUND_CUE_HIT_PATH,
     SOUND_RAIL_HIT_PATH,
     SOUND_POCKET_PATH,
+    SOUND_BALL_HIT_PATH,
     SOUND_VOLUME_MASTER,
     SOUND_VOLUME_CUE,
     SOUND_VOLUME_RAIL,
     SOUND_VOLUME_POCKET,
+    SOUND_VOLUME_BALL,
 )
 
 
@@ -25,9 +27,10 @@ class SoundManager:
         self.channel_cue = pygame.mixer.Channel(0)
         self.channel_rail = pygame.mixer.Channel(1)
         self.channel_pocket = pygame.mixer.Channel(2)
+        self.channel_ball = pygame.mixer.Channel(3)
         
         # Устанавливаем приоритеты (cue самый высокий)
-        pygame.mixer.set_reserved(3)  # Резервируем 3 канала
+        pygame.mixer.set_reserved(4) 
         
         self.load_sounds()
     
@@ -38,11 +41,13 @@ class SoundManager:
             self.sounds["cue_hit"] = pygame.mixer.Sound(SOUND_CUE_HIT_PATH)
             self.sounds["rail_hit"] = pygame.mixer.Sound(SOUND_RAIL_HIT_PATH)
             self.sounds["pocket"] = pygame.mixer.Sound(SOUND_POCKET_PATH)
+            self.sounds["ball_hit"] = pygame.mixer.Sound(SOUND_BALL_HIT_PATH)
             
             # Настройка громкости для каждого звука
             self.sounds["cue_hit"].set_volume(SOUND_VOLUME_CUE * self.master_volume)
             self.sounds["rail_hit"].set_volume(SOUND_VOLUME_RAIL * self.master_volume)
             self.sounds["pocket"].set_volume(SOUND_VOLUME_POCKET * self.master_volume)
+            self.sounds["ball_hit"].set_volume(SOUND_VOLUME_BALL * self.master_volume)
             
             print("Звуки успешно загружены")
             
@@ -92,6 +97,23 @@ class SoundManager:
         # Просто воспроизводим на своем канале
         self.channel_pocket.play(self.sounds["pocket"])
     
+    def play_ball_hit(self, volume_factor: float = 1.0) -> None:
+        """Воспроизведение звука соударения шаров."""
+        if self.is_muted or "ball_hit" not in self.sounds:
+            return
+        
+        sound = self.sounds["ball_hit"]
+        
+        # Временно устанавливаем громкость в зависимости от силы удара
+        original_volume = sound.get_volume()
+        sound.set_volume(original_volume * volume_factor)
+        
+        # Воспроизводим на зарезервированном канале
+        self.channel_ball.play(sound)
+        
+        # Возвращаем оригинальную громкость
+        sound.set_volume(original_volume)
+    
     def toggle_mute(self) -> bool:
         """Включение/выключение звука.
         
@@ -105,6 +127,7 @@ class SoundManager:
         self.channel_cue.set_volume(volume)
         self.channel_rail.set_volume(volume)
         self.channel_pocket.set_volume(volume)
+        self.channel_ball.set_volume(volume)
         
         return self.is_muted
     
@@ -123,9 +146,12 @@ class SoundManager:
             self.sounds["rail_hit"].set_volume(SOUND_VOLUME_RAIL * self.master_volume)
         if "pocket" in self.sounds:
             self.sounds["pocket"].set_volume(SOUND_VOLUME_POCKET * self.master_volume)
+        if "ball_hit" in self.sounds:
+            self.sounds["ball_hit"].set_volume(SOUND_VOLUME_BALL * self.master_volume)
     
     def stop_all(self) -> None:
         """Остановка всех звуков."""
         self.channel_cue.stop()
         self.channel_rail.stop()
         self.channel_pocket.stop()
+        self.channel_ball.stop()

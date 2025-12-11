@@ -194,6 +194,8 @@ def run() -> None:
 
     # Sound parameters
     last_collision_time = 0.0
+    last_ball_hit_time = 0.0
+    BALL_HIT_COOLDOWN = 0.02
     COLLISION_COOLDOWN = 0.05
 
     # points where you right-clicked (for calibration)
@@ -299,9 +301,24 @@ def run() -> None:
                 info.ball for info in state.balls.values()
                 if not info.pocketed
             ]
+            
+            def on_ball_collision(a: Ball, b: Ball) -> None:
+                """Коллбэк для обработки соударения шаров"""
+                register_first_hit(state, a, b)
+                
+                # Воспроизведение звука соударения шаров
+                nonlocal last_ball_hit_time, total_time
+                if total_time - last_ball_hit_time > BALL_HIT_COOLDOWN:
+                    # Вычисляем относительную скорость для определения громкости
+                    rel_velocity = math.hypot(a.vx - b.vx, a.vy - b.vy)
+                    # Нормализуем громкость (максимум при скорости 1000 пикселей/сек)
+                    volume_factor = min(rel_velocity / 1000.0, 1.0)
+                    sound_manager.play_ball_hit(volume_factor)
+                    last_ball_hit_time = total_time
+            
             handle_ball_collisions(
                 active_balls,
-                on_collision=lambda a, b: register_first_hit(state, a, b),
+                on_collision=on_ball_collision,
             )
 
             # Check end of shot
