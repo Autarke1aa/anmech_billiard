@@ -1,19 +1,19 @@
 from typing import Final, Tuple, Dict
 
 
-# Окно
+# Window
 WINDOW_SIZE: Final[Tuple[int, int]] = (1600, 1000)
 
-# Прямоугольник игрового стола (в координатах окна, пиксели)
+# Table
 TABLE_LEFT: Final[int] = 172
 TABLE_RIGHT: Final[int] = 1428
 TABLE_TOP: Final[int] = 156
 TABLE_BOTTOM: Final[int] = 839
 
-# Базовые цвета
+# Basic colors
 BACKGROUND_COLOR: Final[Tuple[int, int, int]] = (0, 0, 0)
 
-# Цвета UI и отладочных оверлеев
+# UI and overlays colors
 UI_TEXT_COLOR: Final[Tuple[int, int, int]] = (255, 255, 255)
 UI_BG_COLOR: Final[Tuple[int, int, int]] = (0, 0, 0)
 
@@ -22,23 +22,22 @@ DEBUG_SEGMENT_COLOR: Final[Tuple[int, int, int]] = (255, 0, 255)
 DEBUG_POCKET_COLOR: Final[Tuple[int, int, int]] = (0, 0, 0)
 AIM_LINE_COLOR: Final[Tuple[int, int, int]] = (255, 255, 0)
 
-# Шар
+# Ball
 BALL_RADIUS: Final[int] = 27
-# Параметры трения и тайминга
+# Friction and timing parameters
 FRICTION_COEFF: Final[float] = 0.5
 MIN_SPEED: Final[float] = 25.0
 
 POWER_SCALE: Final[float] = 3.5
 FPS: Final[int] = 60
 
-# Пути к ресурсам
+# Paths
 TABLE_IMAGE_PATH: Final[str] = "assets/frozen_table.png"
 CUEBALL_IMAGE_PATH: Final[str] = "assets/blood_cueball.png"
 
-# Радиус луз
+# Pocket radius
 POCKET_RADIUS: Final[float] = BALL_RADIUS * 1.6
 
-# Отладочные оверлеи
 # Overlays that show the true hitboxes of the rails and pockets
 DEBUG_OVERLAYS: Final[bool] = False
 

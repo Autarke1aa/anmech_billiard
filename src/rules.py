@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from constants import BALL_RADIUS
-from entities import Ball, Table, BallGroup, PlayerGroup, BallInfo, ShotLog, EightBallState
+from entities import Ball, Table, BallGroup, PlayerGroup, BallInfo, ShotLog, EightBallState, Achievement, PlayerStats
 from physics import reset_cue_ball
 
 
@@ -67,7 +67,14 @@ def create_eightball_state(table: Table) -> EightBallState:
 
         balls[num] = BallInfo(number=num, group=group, ball=ball)
 
-    return EightBallState(table=table, balls=balls)
+    return EightBallState(
+        table=table,
+        balls=balls,
+        player_stats=[PlayerStats(), PlayerStats()],
+        achievements=[
+            Achievement("Три в ряд", "Забей 3 шара подряд"),
+        ]
+    )
 
 
 def all_balls_stopped(state: EightBallState, min_speed: float) -> bool:
@@ -352,4 +359,24 @@ def resolve_shot(state: EightBallState) -> None:
         turn_continues=turn_continues,
         opp=opp,
     )
+
+    if not foul:
+        pots_in_this_shot = len([n for n in pocketed if n != 0])
+        
+        if pots_in_this_shot > 0:
+            state.player_stats[cur].current_streak += pots_in_this_shot
+            state.player_stats[cur].total_pots += pots_in_this_shot
+            
+            three_in_a_row_achievement = state.achievements[0]
+            if (state.player_stats[cur].current_streak >= 3 and 
+                three_in_a_row_achievement.unlocked_by is None):
+                three_in_a_row_achievement.unlocked_by = cur
+                three_in_a_row_achievement.unlocked_time = None
+        else:
+            state.player_stats[cur].current_streak = 0
+    else:
+        state.player_stats[cur].current_streak = 0
+
+    if not turn_continues:
+        state.player_stats[cur].current_streak = 0
     # Clearing the shot log itself is handled by the caller (game loop).

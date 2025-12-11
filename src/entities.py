@@ -134,7 +134,7 @@ class Achievement:
 class PlayerStats:
     """Статистика игрока."""
     consecutive_pots: int = 0  # In a row
-    current_streak: int = 0    #
+    current_streak: int = 0
     total_pots: int = 0        # Total amount of clogged balls
 
 

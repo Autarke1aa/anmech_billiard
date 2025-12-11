@@ -130,6 +130,7 @@ class GameApp:
 
         # Full 8-ball state: cue ball + rack
         self.state: EightBallState = create_eightball_state(self.table)
+        print(f"DEBUG: Achievement state on game start: {self.state.achievements[0]}")
         self.cue_ball: Ball = self.state.balls[0].ball
 
         self.pockets = create_standard_pockets(self.table, POCKET_RADIUS)
@@ -456,12 +457,17 @@ class GameApp:
 
         self.shot_in_progress = False
 
+        old_player = self.state.current_player
+
         # Reset last message by default
         self.last_potted_time = None
         self.last_potted_text = None
 
         # Apply rules (may set game_over and winner)
         resolve_shot(self.state)
+
+        if self.state.current_player != old_player:
+            self.achievement_just_unlocked = False
 
         if self.state.shot_log.pocketed:
             self.last_potted_time = self.total_time

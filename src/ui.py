@@ -263,7 +263,7 @@ def draw_achievement(
     achievement_desc: str,
     progress: float
 ) -> None:
-    """Рисует плашку достижения, всплывающую сверху экрана."""
+    """Drawing an achievement table."""
     
     # Table parameters
     width = 400
@@ -293,17 +293,17 @@ def draw_achievement(
     # Title
     title_text = f"Достижение разблокировано!"
     title_surf = title_font.render(title_text, True, title_color)
-    title_rect = title_surf.get_rect(center=(width // 2, 25))
+    title_rect = title_surf.get_rect(center=(width // 2, 20))
     achievement_surface.blit(title_surf, title_rect)
     
     # Achivement name
     name_surf = player_font.render(achievement_name, True, player_color)
-    name_rect = name_surf.get_rect(center=(width // 2, 50))
+    name_rect = name_surf.get_rect(center=(width // 2, 45))
     achievement_surface.blit(name_surf, name_rect)
     
     # Description
     desc_surf = desc_font.render(achievement_desc, True, text_color)
-    desc_rect = desc_surf.get_rect(center=(width // 2, 70))
+    desc_rect = desc_surf.get_rect(center=(width // 2, 65))
     achievement_surface.blit(desc_surf, desc_rect)
     
     # Player
