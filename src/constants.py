@@ -61,11 +61,7 @@ MIN_POWER: Final[float] = 100.0
 POWER_INCREMENT: Final[float] = 150.0
 CUE_OFFSET: Final[int] = 415
 
-# Sprite sheet with object balls
-BALL_SPRITE_SHEET_PATH: Final[str] = "assets/balls_sprite_sheet.png"
-BALL_SPRITE_SHEET_ROWS: Final[int] = 3
-BALL_SPRITE_SHEET_COLS: Final[int] = 5
-BALL_SPRITE_COUNT: Final[int] = 15
-
-# Ball numeration: raw_ball_images[n - 1] → ball with number n
-BALL_NUMBERS: Final[Tuple[int, ...]] = tuple(range(1, 16))
+# List of path to the object balls images
+OBJECT_BALLS: Dict[int, str] = {}
+for i in range(1, 16):
+    OBJECT_BALLS[i] = f"assets/ball{i}.png"

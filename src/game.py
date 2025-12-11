@@ -23,6 +23,7 @@ from constants import (
     MAX_POWER,
     MIN_POWER,
     POWER_INCREMENT,
+    OBJECT_BALLS,
 )
 from entities import Ball, RailSegment, Table
 from physics import (
@@ -48,7 +49,6 @@ from ui import (
     draw_cue,
     draw_power_indicator,
     draw_object_ball,
-    load_raw_ball_images,
 )
 from rules import (
     BallGroup,
@@ -104,18 +104,18 @@ def run() -> None:
         (BALL_RADIUS * 2, BALL_RADIUS * 2),
     )
 
-    # Images for object balls 1–15
-    raw_ball_images = load_raw_ball_images()
-
     ball_images: Dict[int, pygame.Surface] = {}
     for number in range(1, 16):
-        # raw_ball_images[n - 1] is the ball with number n
-        raw = raw_ball_images[number - 1]
+        path = OBJECT_BALLS[number]
+        try:
+            raw = pygame.image.load(path).convert_alpha()
+        except pygame.error as exc:
+            print(f"Could not load ball image '{path}': {exc}")
+            pygame.quit()
+            sys.exit(1)
 
         image = pygame.transform.smoothscale(
-            raw,
-            (BALL_RADIUS * 2, BALL_RADIUS * 2),
-        )
+            raw, (BALL_RADIUS * 2, BALL_RADIUS * 2),)
         ball_images[number] = image
 
     font = pygame.font.SysFont(None, 28)

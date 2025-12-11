@@ -12,10 +12,6 @@ from constants import (
     DEBUG_POCKET_COLOR,
     AIM_LINE_COLOR,
     CUE_OFFSET,
-    BALL_SPRITE_SHEET_PATH,
-    BALL_SPRITE_SHEET_ROWS,
-    BALL_SPRITE_SHEET_COLS,
-    BALL_NUMBERS,
 )
 from entities import Ball, Pocket, RailSegment, Table
 
@@ -115,39 +111,6 @@ def draw_mouse_coords(
     bg_rect = rect.inflate(10, 4)
     pygame.draw.rect(screen, UI_BG_COLOR, bg_rect)
     screen.blit(surf, rect)
-
-
-def load_raw_ball_images() -> List[pygame.Surface]:
-    """Load and slice the sprite sheet into individual ball images.
-
-    Ball with number N corresponds to raw_ball_images[N - 1].
-    The function assumes that the sheet is a uniform grid of
-    BALL_SPRITE_SHEET_ROWS × BALL_SPRITE_SHEET_COLS cells.
-    """
-    sheet = pygame.image.load(BALL_SPRITE_SHEET_PATH).convert_alpha()
-    sheet_width, sheet_height = sheet.get_size()
-
-    cell_width = sheet_width // BALL_SPRITE_SHEET_COLS
-    cell_height = sheet_height // BALL_SPRITE_SHEET_ROWS
-
-    raw_ball_images: List[pygame.Surface] = []
-
-    for index, _number in enumerate(BALL_NUMBERS):
-        col = index % BALL_SPRITE_SHEET_COLS
-        row = index // BALL_SPRITE_SHEET_COLS
-
-        rect = pygame.Rect(
-            col * cell_width,
-            row * cell_height,
-            cell_width,
-            cell_height,
-        )
-
-        # copy() so we get an independent Surface, not a view
-        cell_surface = sheet.subsurface(rect).copy()
-        raw_ball_images.append(cell_surface)
-
-    return raw_ball_images
 
 
 def draw_object_ball(
