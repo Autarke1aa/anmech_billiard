@@ -123,6 +123,22 @@ class ShotLog:
 
 
 @dataclass
+class Achievement:
+    """Информация о достижении."""
+    name: str
+    description: str
+    unlocked_by: Optional[int] = None  # Player ID
+    unlocked_time: Optional[float] = None  # Time of unlocking
+    
+@dataclass
+class PlayerStats:
+    """Статистика игрока."""
+    consecutive_pots: int = 0  # In a row
+    current_streak: int = 0    #
+    total_pots: int = 0        # Total amount of clogged balls
+
+
+@dataclass
 class EightBallState:
     """High–level state for an 8-ball game."""
     table: Table
@@ -135,3 +151,11 @@ class EightBallState:
     game_over: bool = False
     winner: Optional[int] = None
     shot_log: ShotLog = field(default_factory=ShotLog)
+    player_stats: List[PlayerStats] = field(
+        default_factory=lambda: [PlayerStats(), PlayerStats()]
+    )
+    achievements: List[Achievement] = field(
+        default_factory=lambda: [
+            Achievement("Три в ряд", "Забей 3 шара подряд"),
+        ]
+    )

@@ -253,3 +253,63 @@ def draw_info_panel(
         rect = surf.get_rect(left=panel_rect.left + padding, top=y)
         screen.blit(surf, rect)
         y += surf.get_height() + 4
+
+
+def draw_achievement(
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+    player: int,
+    achievement_name: str,
+    achievement_desc: str,
+    progress: float
+) -> None:
+    """Рисует плашку достижения, всплывающую сверху экрана."""
+    
+    # Table parameters
+    width = 400
+    height = 80
+    x = (WINDOW_SIZE[0] - width) // 2
+    y = int(-height + progress * (height + 20))  # Appearance animation
+    
+    # Colors
+    bg_color = (30, 30, 40, 230)
+    border_color = (255, 215, 0, 255)
+    title_color = (255, 215, 0, 255)
+    text_color = (255, 255, 255, 255)
+    player_color = (100, 200, 255, 255)
+    
+    achievement_surface = pygame.Surface((width, height), pygame.SRCALPHA)
+    
+    pygame.draw.rect(achievement_surface, bg_color, (0, 0, width, height), 
+                     border_radius=10)
+    pygame.draw.rect(achievement_surface, border_color, (0, 0, width, height), 
+                     width=3, border_radius=10)
+    
+    # Achivement text
+    title_font = pygame.font.SysFont(None, 32, bold=True)
+    desc_font = pygame.font.SysFont(None, 24)
+    player_font = pygame.font.SysFont(None, 28, bold=True)
+    
+    # Title
+    title_text = f"Достижение разблокировано!"
+    title_surf = title_font.render(title_text, True, title_color)
+    title_rect = title_surf.get_rect(center=(width // 2, 25))
+    achievement_surface.blit(title_surf, title_rect)
+    
+    # Achivement name
+    name_surf = player_font.render(achievement_name, True, player_color)
+    name_rect = name_surf.get_rect(center=(width // 2, 50))
+    achievement_surface.blit(name_surf, name_rect)
+    
+    # Description
+    desc_surf = desc_font.render(achievement_desc, True, text_color)
+    desc_rect = desc_surf.get_rect(center=(width // 2, 70))
+    achievement_surface.blit(desc_surf, desc_rect)
+    
+    # Player
+    player_text = f"Игрок {player + 1}"
+    player_surf = desc_font.render(player_text, True, player_color)
+    player_rect = player_surf.get_rect(topright=(width - 15, 10))
+    achievement_surface.blit(player_surf, player_rect)
+    
+    screen.blit(achievement_surface, (x, y))

@@ -214,6 +214,29 @@ def resolve_shot(state: EightBallState) -> None:
                 balls[n].group == target for n in pocketed
             )
 
+    if not foul:
+        # Игрок забил хотя бы один шар
+        pots_in_this_shot = len([n for n in pocketed if n != 0])  # Исключаем кий-бол
+        
+        if pots_in_this_shot > 0:
+            # Увеличиваем счетчик подряд забитых шаров
+            state.player_stats[cur].current_streak += pots_in_this_shot
+            state.player_stats[cur].total_pots += pots_in_this_shot
+            
+            # Проверяем достижение "3 шара подряд"
+            three_in_a_row_achievement = state.achievements[0]  # Первое достижение
+            if (state.player_stats[cur].current_streak >= 3 and 
+                three_in_a_row_achievement.unlocked_by is None):
+                # Разблокируем достижение
+                three_in_a_row_achievement.unlocked_by = cur
+                three_in_a_row_achievement.unlocked_time = None  # Установится в game.py
+        else:
+            # Игрок не забил ни одного шара - сбрасываем текущую серию
+            state.player_stats[cur].current_streak = 0
+    else:
+        # Фол - сбрасываем текущую серию
+        state.player_stats[cur].current_streak = 0
+
     # Handle foul / switching players
     if foul:
         # Simplest ball in hand: reset cue to centre of the table
@@ -221,7 +244,14 @@ def resolve_shot(state: EightBallState) -> None:
         reset_cue_ball(cue_info.ball, state.table)
         cue_info.pocketed = False
         state.current_player = opp
+        # При фоле сбрасываем счетчик текущего игрока
+        state.player_stats[cur].current_streak = 0
     elif not turn_continues:
         state.current_player = opp
+        # Если ход переходит, сбрасываем счетчик текущего игрока
+        state.player_stats[cur].current_streak = 0
+    else:
+        # Если игрок продолжает ход, не сбрасываем счетчик
+        pass
 
     # Clear shot log for the next shot; the caller should also reset it.

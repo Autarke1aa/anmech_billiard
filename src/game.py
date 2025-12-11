@@ -26,6 +26,7 @@ from constants import (
     STRIPE_BALL_PATH,
     SOLID_BALL_PATH,
     EIGHT_BALL_PATH,
+    ACHIEVEMENT_DISPLAY_TIME
 )
 from entities import Ball, RailSegment, Table, PlayerGroup
 from physics import (
@@ -53,6 +54,7 @@ from ui import (
     draw_object_ball,
     draw_info_button,
     draw_info_panel,
+    draw_achievement
 )
 from rules import (
     BallGroup,
@@ -211,10 +213,35 @@ def run() -> None:
     total_time = 0.0
     shot_in_progress: bool = False
 
+    # Achievements
+    achievement_display_start: Optional[float] = None
+    achievement_display_progress: float = 0.0
+    achievement_just_unlocked: bool = False
+
     while running:
         dt_ms = clock.tick(FPS)
         dt = dt_ms / 1000.0
         total_time += dt
+
+        # Achievements
+        three_in_a_row_achievement = state.achievements[0]
+        if (three_in_a_row_achievement.unlocked_by is not None and 
+            three_in_a_row_achievement.unlocked_time is None and
+            not achievement_just_unlocked):
+            # Acievement unlocked
+            three_in_a_row_achievement.unlocked_time = total_time
+            achievement_display_start = total_time
+            achievement_display_progress = 0.0
+            achievement_just_unlocked = True
+            sound_manager.play_achievement()  # Playing sound
+        
+        if achievement_display_start is not None:
+            elapsed = total_time - achievement_display_start
+            achievement_display_progress = min(elapsed / 0.5, 1.0)
+            
+            if elapsed > ACHIEVEMENT_DISPLAY_TIME:
+                achievement_display_start = None
+                achievement_display_progress = 0.0
 
         # EVENT HANDLING
         for event in pygame.event.get():
@@ -419,6 +446,26 @@ def run() -> None:
         # draw mouse coordinates overlay
         if SHOW_CURSOR:
             draw_mouse_coords(screen, coord_font)
+
+        # Achievement display
+        if (achievement_display_start is not None and 
+            three_in_a_row_achievement.unlocked_by is not None):
+            
+            elapsed = total_time - achievement_display_start
+            if elapsed > ACHIEVEMENT_DISPLAY_TIME - 0.5:
+                hide_progress = (elapsed - (ACHIEVEMENT_DISPLAY_TIME - 0.5)) / 0.5
+                display_progress = 1.0 - hide_progress
+            else:
+                display_progress = achievement_display_progress
+            
+            draw_achievement(
+                screen,
+                font,
+                three_in_a_row_achievement.unlocked_by,
+                three_in_a_row_achievement.name,
+                three_in_a_row_achievement.description,
+                display_progress
+            )
 
          # --- HUD: show potted ball counts for each player ---
         solids_potted = sum(

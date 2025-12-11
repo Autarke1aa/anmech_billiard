@@ -10,6 +10,8 @@ from constants import (
     SOUND_VOLUME_RAIL,
     SOUND_VOLUME_POCKET,
     SOUND_VOLUME_BALL,
+    SOUND_ACHIEVEMENT_PATH,
+    SOUND_VOLUME_ACHIEVEMENT,
 )
 
 
@@ -28,9 +30,10 @@ class SoundManager:
         self.channel_rail = pygame.mixer.Channel(1)
         self.channel_pocket = pygame.mixer.Channel(2)
         self.channel_ball = pygame.mixer.Channel(3)
+        self.channel_achievement = pygame.mixer.Channel(4)
         
-        # Устанавливаем приоритеты (cue самый высокий)
-        pygame.mixer.set_reserved(4) 
+        # Устанавливаем приоритеты
+        pygame.mixer.set_reserved(5) 
         
         self.load_sounds()
     
@@ -42,12 +45,14 @@ class SoundManager:
             self.sounds["rail_hit"] = pygame.mixer.Sound(SOUND_RAIL_HIT_PATH)
             self.sounds["pocket"] = pygame.mixer.Sound(SOUND_POCKET_PATH)
             self.sounds["ball_hit"] = pygame.mixer.Sound(SOUND_BALL_HIT_PATH)
+            self.sounds["achievement"] = pygame.mixer.Sound(SOUND_ACHIEVEMENT_PATH)
             
             # Настройка громкости для каждого звука
             self.sounds["cue_hit"].set_volume(SOUND_VOLUME_CUE * self.master_volume)
             self.sounds["rail_hit"].set_volume(SOUND_VOLUME_RAIL * self.master_volume)
             self.sounds["pocket"].set_volume(SOUND_VOLUME_POCKET * self.master_volume)
             self.sounds["ball_hit"].set_volume(SOUND_VOLUME_BALL * self.master_volume)
+            self.sounds["achievement"].set_volume(SOUND_VOLUME_ACHIEVEMENT * self.master_volume)
             
             print("Звуки успешно загружены")
             
@@ -113,6 +118,14 @@ class SoundManager:
         
         # Возвращаем оригинальную громкость
         sound.set_volume(original_volume)
+
+    def play_achievement(self) -> None:
+        """Воспроизведение звука достижения."""
+        if self.is_muted or "achievement" not in self.sounds:
+            return
+        
+        sound = self.sounds["achievement"]
+        self.channel_achievement.play(sound)
     
     def toggle_mute(self) -> bool:
         """Включение/выключение звука.
@@ -128,6 +141,7 @@ class SoundManager:
         self.channel_rail.set_volume(volume)
         self.channel_pocket.set_volume(volume)
         self.channel_ball.set_volume(volume)
+        self.channel_achievement.set_volume(volume)
         
         return self.is_muted
     
@@ -148,6 +162,8 @@ class SoundManager:
             self.sounds["pocket"].set_volume(SOUND_VOLUME_POCKET * self.master_volume)
         if "ball_hit" in self.sounds:
             self.sounds["ball_hit"].set_volume(SOUND_VOLUME_BALL * self.master_volume)
+        if "achievement" in self.sounds:
+            self.sounds["achievement"].set_volume(SOUND_VOLUME_ACHIEVEMENT * self.master_volume)
     
     def stop_all(self) -> None:
         """Остановка всех звуков."""
@@ -155,3 +171,4 @@ class SoundManager:
         self.channel_rail.stop()
         self.channel_pocket.stop()
         self.channel_ball.stop()
+        self.channel_achievement.stop()

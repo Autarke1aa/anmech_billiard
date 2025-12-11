@@ -72,6 +72,7 @@ SOUND_CUE_HIT_PATH: Final[str] = "assets/sounds/Ball_shot.wav"
 SOUND_RAIL_HIT_PATH: Final[str] = "assets/sounds/Ball_rail_hit.wav"
 SOUND_POCKET_PATH: Final[str] = "assets/sounds/Pool-ball-landing-into-the-pocket-close-576.wav"
 SOUND_BALL_HIT_PATH: Final[str] = "assets/sounds/Ball_hits.wav"
+SOUND_ACHIEVEMENT_PATH: Final[str] = "assets/sounds/Achievement_sound.wav"
 
 # Volume (0.0 - 1.0)
 SOUND_VOLUME_MASTER: Final[float] = 0.7
@@ -79,3 +80,7 @@ SOUND_VOLUME_CUE: Final[float] = 0.8
 SOUND_VOLUME_RAIL: Final[float] = 0.6
 SOUND_VOLUME_POCKET: Final[float] = 1.0
 SOUND_VOLUME_BALL: Final[float] = 0.7
+SOUND_VOLUME_ACHIEVEMENT: Final[float] = 1.0
+
+#================= Achievements ===================
+ACHIEVEMENT_DISPLAY_TIME: Final[float] = 3.0
