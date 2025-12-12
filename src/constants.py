@@ -33,7 +33,7 @@ FPS: Final[int] = 60
 
 # Paths
 TABLE_IMAGE_PATH: Final[str] = "assets/frozen_table.png"
-CUEBALL_IMAGE_PATH: Final[str] = "assets/blood_cueball.png"
+CUEBALL_IMAGE_PATH: Final[str] = "assets/cueball.png"
 
 # Pocket radius
 POCKET_RADIUS: Final[float] = BALL_RADIUS * 1.6
@@ -54,11 +54,11 @@ MIDDLE_MOUTH_LEFT_X: Final[int] = 736
 MIDDLE_MOUTH_RIGHT_X: Final[int] = 864
 
 # Aiming system related files and logic
-CUE_IMAGE_PATH: Final[str] = "assets/Cue.png"
+CUE_IMAGE_PATH: Final[str] = "assets/cue.png"
 MAX_POWER: Final[float] = 3500.0
 MIN_POWER: Final[float] = 100.0
 POWER_INCREMENT: Final[float] = 150.0
-CUE_OFFSET: Final[int] = 415
+CUE_OFFSET: Final[int] = 370
 
 # List of paths to the object balls images
 STRIPE_BALL_PATH = "assets/flat_stripes_ball.png"
