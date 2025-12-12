@@ -269,7 +269,8 @@ def draw_achievement(
     width = 400
     height = 80
     x = (WINDOW_SIZE[0] - width) // 2
-    y = int(-height + progress * (height + 20))  # Appearance animation
+    start_y = 100  # Начальная позиция появления
+    y = int(-height + progress * (height + start_y))  # Обновленная анимация
     
     # Colors
     bg_color = (30, 30, 40, 230)
@@ -305,11 +306,5 @@ def draw_achievement(
     desc_surf = desc_font.render(achievement_desc, True, text_color)
     desc_rect = desc_surf.get_rect(center=(width // 2, 65))
     achievement_surface.blit(desc_surf, desc_rect)
-    
-    # Player
-    player_text = f"Игрок {player + 1}"
-    player_surf = desc_font.render(player_text, True, player_color)
-    player_rect = player_surf.get_rect(topright=(width - 15, 10))
-    achievement_surface.blit(player_surf, player_rect)
     
     screen.blit(achievement_surface, (x, y))
