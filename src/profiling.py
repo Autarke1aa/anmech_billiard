@@ -1,31 +1,31 @@
-"""Простой профайлинг игры с помощью cProfile.
+"""Simple game profiling with cProfile.
 
-КРАТКИЙ ОТЧЕТ ПО ПРОФИЛИРОВАНИЮ:
+BRIEF PROFILING REPORT:
 =================================
 
-На основе анализа кода и тестов выявлены следующие характеристики:
+Based on code analysis and tests, the following characteristics were identified:
 
-1. ИНИЦИАЛИЗАЦИЯ (~0.1 сек):
-   - Загрузка pygame и создание динамических модулей: ~0.07 сек
-   - Импорт зависимостей (subprocess, sysfont): ~0.01-0.02 сек
-   - Загрузка модулей игры (game, physics, entities): ~0.01 сек
+1. INITIALIZATION (~0.1 sec):
+   - Loading pygame and creating dynamic modules: ~0.07 sec
+   - Importing dependencies (subprocess, sysfont): ~0.01-0.02 sec
+   - Loading game modules (game, physics, entities): ~0.01 sec
 
-2. ОСНОВНЫЕ ПОТРЕБИТЕЛИ ВРЕМЕНИ В ИГРОВОМ ЦИКЛЕ:
-   - Отрисовка кадров (pygame.display.flip, blit операции)
-   - Расчет физики столкновений шаров
-   - Обработка событий мыши и клавиатуры
-   - Рендеринг UI элементов (текст, кнопки, панели)
+2. MAIN TIME CONSUMERS IN THE GAME LOOP:
+   - Frame rendering (pygame.display.flip, blit operations)
+   - Ball collision physics calculation
+   - Mouse and keyboard event handling
+   - UI elements rendering (text, buttons, panels)
 
-3. РЕКОМЕНДАЦИИ ПО ОПТИМИЗАЦИИ:
-   - Использовать dirty rectangles для частичной перерисовки
-   - Кэшировать отрендеренные текстовые элементы
-   - Оптимизировать проверки столкновений (spatial hashing)
-   - Уменьшить количество blit() операций за кадр
-   - Использовать sprite groups для эффективного рендеринга
+3. OPTIMIZATION RECOMMENDATIONS:
+   - Use dirty rectangles for partial redraws
+   - Cache rendered text elements
+   - Optimize collision checks (spatial hashing)
+   - Reduce the number of blit() operations per frame
+   - Use sprite groups for efficient rendering
 
-ИСПОЛЬЗОВАНИЕ:
-    python profiling.py              # Полное профилирование с игрой
-    python profiling.py --quick      # Быстрый анализ без GUI
+USAGE:
+    python profiling.py              # Full profiling with the game
+    python profiling.py --quick      # Quick analysis without GUI
 """
 
 import cProfile
@@ -39,39 +39,39 @@ from game import run
 
 
 def save_md_report(stats, output_file, mode="game"):
-    """Сохраняет результаты профилирования в Markdown файл."""
+    """Saves profiling results to a Markdown file."""
     
-    # Создаем строковый буфер для захвата вывода
+    # Create a string buffer to capture output
     output_buffer = StringIO()
     
-    # Генерируем заголовок
+    # Generate header
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    output_buffer.write(f"# Отчет профилирования бильярдной игры\n\n")
-    output_buffer.write(f"**Дата:** {timestamp}\n")
-    output_buffer.write(f"**Режим:** {'Полный запуск игры' if mode == 'game' else 'Быстрая проверка модулей'}\n\n")
+    output_buffer.write(f"# Billiard Game Profiling Report\n\n")
+    output_buffer.write(f"**Date:** {timestamp}\n")
+    output_buffer.write(f"**Mode:** {'Full game run' if mode == 'game' else 'Quick module check'}\n\n")
     
     output_buffer.write("---\n\n")
     
-    # ТОП-20 по суммарному времени
-    output_buffer.write("## ТОП-20 функций по суммарному времени\n\n")
-    output_buffer.write("| № | Функция | Вызовы | Суммарное время (сек) | Время на вызов (мс) |\n")
-    output_buffer.write("|---|---------|--------|-----------------------|---------------------|\n")
+    # TOP-20 by cumulative time
+    output_buffer.write("## TOP-20 Functions by Cumulative Time\n\n")
+    output_buffer.write("| # | Function | Calls | Cumulative Time (sec) | Time per Call (ms) |\n")
+    output_buffer.write("|---|----------|-------|-----------------------|-------------------|\n")
     
     stats.stream = output_buffer
     stats.sort_stats("cumulative")
     
-    # Перехватываем вывод pstats
+    # Capture pstats output
     old_stdout = sys.stdout
     sys.stdout = StringIO()
     stats.print_stats(20)
     table_output = sys.stdout.getvalue()
     sys.stdout = old_stdout
     
-    # Преобразуем вывод в Markdown таблицу
-    lines = table_output.strip().split('\n')[5:]  # Пропускаем заголовки
+    # Convert output to Markdown table
+    lines = table_output.strip().split('\n')[5:]  # Skip headers
     for i, line in enumerate(lines[:20], 1):
         if line.strip():
-            # Упрощаем строку для таблицы
+            # Simplify the line for the table
             parts = line.split()
             if len(parts) >= 6:
                 ncalls = parts[0]
@@ -81,7 +81,7 @@ def save_md_report(stats, output_file, mode="game"):
                 percall_cum = parts[4]
                 func_name = ' '.join(parts[5:])
                 
-                # Обрезаем длинные имена функций
+                # Truncate long function names
                 if len(func_name) > 80:
                     func_name = func_name[:77] + "..."
                 
@@ -89,10 +89,10 @@ def save_md_report(stats, output_file, mode="game"):
     
     output_buffer.write("\n---\n\n")
     
-    # ТОП-20 по собственному времени
-    output_buffer.write("## ТОП-20 функций по собственному времени\n\n")
-    output_buffer.write("| № | Функция | Вызовы | Собственное время (сек) | Время на вызов (мс) |\n")
-    output_buffer.write("|---|---------|--------|-------------------------|---------------------|\n")
+    # TOP-20 by own time
+    output_buffer.write("## TOP-20 Functions by Own Time\n\n")
+    output_buffer.write("| # | Function | Calls | Own Time (sec) | Time per Call (ms) |\n")
+    output_buffer.write("|---|----------|-------|---------------|-------------------|\n")
     
     sys.stdout = StringIO()
     stats.sort_stats("time")
@@ -119,17 +119,17 @@ def save_md_report(stats, output_file, mode="game"):
     
     output_buffer.write("\n---\n\n")
     
-    # Анализ по модулям
-    output_buffer.write("## Анализ по модулям\n\n")
+    # Module analysis
+    output_buffer.write("## Module Analysis\n\n")
     
     modules = {
-        "game": "Игровая логика",
-        "physics": "Физика",
-        "entities": "Сущности",
-        "ui": "Интерфейс",
-        "rules": "Правила",
-        "sound_manager": "Звук",
-        "pygame": "Библиотека PyGame"
+        "game": "Game Logic",
+        "physics": "Physics",
+        "entities": "Entities",
+        "ui": "Interface",
+        "rules": "Rules",
+        "sound_manager": "Sound",
+        "pygame": "PyGame Library"
     }
     
     for module_key, module_name in modules.items():
@@ -141,53 +141,53 @@ def save_md_report(stats, output_file, mode="game"):
         sys.stdout = old_stdout
         
         if "function calls" in module_output:
-            # Извлекаем первую строку статистики
+            # Extract the first line of statistics
             lines = module_output.strip().split('\n')
             for line in lines:
                 if "function calls" in line or "function call" in line:
                     output_buffer.write(f"*{line}*\n\n")
                     break
             
-            # Добавляем топ-5 функций для этого модуля
+            # Add top-5 functions for this module
             sys.stdout = StringIO()
             stats.sort_stats("cumulative")
             stats.print_stats(10, module_key)
             top_functions = sys.stdout.getvalue()
             sys.stdout = old_stdout
             
-            func_lines = top_functions.strip().split('\n')[5:10]  # Берем топ-5
+            func_lines = top_functions.strip().split('\n')[5:10]  # Take top-5
             if func_lines:
-                output_buffer.write("**Топ функций:**\n\n")
+                output_buffer.write("**Top functions:**\n\n")
                 for func_line in func_lines:
                     if func_line.strip():
                         parts = func_line.split()
                         if len(parts) >= 6:
                             func_name = ' '.join(parts[5:])
                             cumtime = parts[3]
-                            output_buffer.write(f"- `{func_name}` — {cumtime} сек\n")
+                            output_buffer.write(f"- `{func_name}` — {cumtime} sec\n")
                 output_buffer.write("\n")
         
         output_buffer.write("\n")
     
-    # Сохраняем в файл
+    # Save to file
     with open(output_file, 'w', encoding='utf-8') as f:
         f.write(output_buffer.getvalue())
     
-    print(f"✓ Markdown отчет сохранен в файл: {output_file}")
-    print(f"   Откройте файл в VS Code или любом редакторе Markdown")
+    print(f"✓ Markdown report saved to file: {output_file}")
+    print(f"   Open the file in VS Code or any Markdown editor")
 
 
 def profile_quick():
-    """Быстрое профилирование загрузки модулей без GUI."""
+    """Quick profiling of module loading without GUI."""
     print("=" * 70)
-    print("БЫСТРОЕ ПРОФИЛИРОВАНИЕ (без запуска игры)")
+    print("QUICK PROFILING (without running the game)")
     print("=" * 70)
 
     profiler = cProfile.Profile()
     profiler.enable()
 
     try:
-        # Импортируем все модули игры
+        # Import all game modules
         import entities
         import game
         import physics
@@ -195,91 +195,91 @@ def profile_quick():
         import sound_manager
         import ui
 
-        print("\n✓ Все модули успешно загружены\n")
+        print("\n✓ All modules loaded successfully\n")
     except Exception as e:
-        print(f"\n✗ Ошибка загрузки: {e}\n")
+        print(f"\n✗ Loading error: {e}\n")
 
     profiler.disable()
 
-    # Создаем отчет в консоли
+    # Create console report
     print("=" * 70)
-    print("ТОП-15 ФУНКЦИЙ ПО ВРЕМЕНИ ВЫПОЛНЕНИЯ")
+    print("TOP-15 FUNCTIONS BY EXECUTION TIME")
     print("=" * 70 + "\n")
 
     stats = pstats.Stats(profiler)
     stats.sort_stats("cumulative")
     stats.print_stats(15)
 
-    # Сохраняем в MD файл
+    # Save to MD file
     save_md_report(stats, "profiling_quick.md", mode="quick")
 
     print("\n" + "=" * 70)
 
 
 def profile_game():
-    """Запускает игру с полным профайлированием и выводит отчет."""
+    """Runs the game with full profiling and outputs a report."""
     print("=" * 70)
-    print("ПРОФАЙЛИНГ БИЛИАРДНОЙ ИГРЫ")
+    print("BILLIARD GAME PROFILING")
     print("=" * 70)
-    print("\n▶ Запуск игры с профайлированием...")
-    print("▶ Поиграйте немного, затем закройте окно для просмотра результатов\n")
+    print("\n▶ Starting game with profiling...")
+    print("▶ Play for a while, then close the window to view results\n")
 
-    # Создаем профайлер
+    # Create profiler
     profiler = cProfile.Profile()
 
-    # Запускаем игру с профайлированием
+    # Run game with profiling
     profiler.enable()
     try:
         run()
     except KeyboardInterrupt:
-        print("\n\n⚠ Профилирование прервано пользователем")
+        print("\n\n⚠ Profiling interrupted by user")
     except SystemExit:
-        print("\n\n⚠ Игра завершилась через sys.exit()")
+        print("\n\n⚠ Game ended via sys.exit()")
     except Exception as e:
-        print(f"\n\n⚠ Ошибка во время игры: {e}")
+        print(f"\n\n⚠ Error during the game: {e}")
         import traceback
         traceback.print_exc()
     finally:
         profiler.disable()
-        print("\nПрофайлинг остановлен, формирую отчет...")
+        print("\nProfiling stopped, generating report...")
 
-    # Создаем и выводим отчет в консоли
+    # Create and output console report
     print("\n" + "=" * 70)
-    print("РЕЗУЛЬТАТЫ ПРОФИЛИРОВАНИЯ")
+    print("PROFILING RESULTS")
     print("=" * 70)
 
     stats = pstats.Stats(profiler)
 
-    # ТОП-20 по суммарному времени
-    print("\nТОП-20 ФУНКЦИЙ ПО СУММАРНОМУ ВРЕМЕНИ:")
+    # TOP-20 by cumulative time
+    print("\nTOP-20 FUNCTIONS BY CUMULATIVE TIME:")
     print("-" * 70)
     stats.sort_stats("cumulative")
     stats.print_stats(20)
 
-    # ТОП-20 по собственному времени
+    # TOP-20 by own time
     print("\n" + "=" * 70)
-    print("ТОП-20 ФУНКЦИЙ ПО СОБСТВЕННОМУ ВРЕМЕНИ:")
+    print("TOP-20 FUNCTIONS BY OWN TIME:")
     print("-" * 70)
     stats.sort_stats("time")
     stats.print_stats(20)
 
-    # Сохраняем полный отчет в файл .prof
+    # Save full report to .prof file
     output_file = "profiling_results.prof"
     stats.dump_stats(output_file)
 
-    # Сохраняем в MD файл
+    # Save to MD file
     save_md_report(stats, "profiling_report.md", mode="game")
 
     print("\n" + "=" * 70)
-    print(f"✓ Полные результаты сохранены в файл: {output_file}")
-    print(f"\nДля интерактивного просмотра используйте:")
+    print(f"✓ Full results saved to file: {output_file}")
+    print(f"\nFor interactive viewing use:")
     print(f"  python -m pstats {output_file}")
     print("=" * 70)
 
 
 def main():
-    """Главная функция."""
-    # Проверяем аргументы командной строки
+    """Main function."""
+    # Check command line arguments
     if len(sys.argv) > 1 and sys.argv[1] == "--quick":
         profile_quick()
     else:
