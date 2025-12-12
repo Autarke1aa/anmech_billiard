@@ -252,7 +252,8 @@ class GameApp:
 
         # Full 8-ball state: cue ball + rack
         self.state: EightBallState = create_eightball_state(self.table)
-        print(f"DEBUG: Achievement state on game start: {self.state.achievements[0]}")
+        print(
+            f"DEBUG: Achievement state on game start: {self.state.achievements[0]}")
         self.cue_ball: Ball = self.state.balls[0].ball
 
         self.pockets = create_standard_pockets(self.table, POCKET_RADIUS)
@@ -586,6 +587,13 @@ class GameApp:
         """Determine if all balls stopped and apply rule resolution."""
         if not all_balls_stopped(self.state, MIN_SPEED):
             return
+
+        for info in self.state.balls.values():
+            if info.pocketed:
+                continue
+            if info.ball.vx**2 + info.ball.vy**2 <= MIN_SPEED**2:
+                info.ball.vx = 0.0
+                info.ball.vy = 0.0
 
         self.shot_in_progress = False
 
