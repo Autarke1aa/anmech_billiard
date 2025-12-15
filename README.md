@@ -51,7 +51,7 @@ git clone https://github.com/Autarke1aa/billiard_game.git
 cd billiard_game
 ```
 
-2. Пользователи macOs версии 10.15+ могут сразу открыть файл App/BilliardGame.app
+2. Пользователи macOs версии 10.15+ могут скачать app file по ссылке https://disk.360.yandex.ru/d/7G9R4-ts1nsz3A.
 
 ## 🎮 Функциональность по итерациям
 
