@@ -85,13 +85,11 @@ def _load_image_or_exit(path: str, *, alpha: bool) -> pygame.Surface:
     return surf
 
 
-# ----------------------------------------------------------------------
-# Themes
-# ----------------------------------------------------------------------
+# ------------------------- Themes -------------------------------------
 
 THEMES: Dict[str, Dict[str, str]] = {
     "BOTAY": {
-        # current paths from constants (your current look)
+        # Paths for BOTAY themed objects
         "table": TABLE_IMAGE_PATH,
         "cue": CUE_IMAGE_PATH,
         "cueball": CUEBALL_IMAGE_PATH,
@@ -100,7 +98,7 @@ THEMES: Dict[str, Dict[str, str]] = {
         "eight_ball": EIGHT_BALL_PATH,
     },
     "Christmas": {
-        # replace with your actual Christmas asset paths
+        # Paths for Christmas themed objects
         "table": "assets/christmas_table.png",
         "cue": "assets/christmas_cue.png",
         "cueball": "assets/cueball.png",
@@ -113,8 +111,8 @@ THEMES: Dict[str, Dict[str, str]] = {
 
 def choose_theme(screen: pygame.Surface, clock: pygame.time.Clock) -> Dict[str, str]:
     """Simple start screen where the player chooses a theme."""
-    font_title = pygame.font.SysFont(None, 72)
-    font_btn = pygame.font.SysFont(None, 40)
+    font_title = pygame.font.SysFont("Times New Roman", 72)
+    font_btn = pygame.font.SysFont("Calibri", 40, False, True)
 
     theme_names = ["BOTAY", "Christmas"]
     selected_idx = 0
@@ -156,7 +154,7 @@ def choose_theme(screen: pygame.Surface, clock: pygame.time.Clock) -> Dict[str, 
                 elif event.key == pygame.K_2:
                     return THEMES["Christmas"]
 
-            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                 if botay_rect.collidepoint(event.pos):
                     return THEMES["BOTAY"]
                 if xmas_rect.collidepoint(event.pos):
