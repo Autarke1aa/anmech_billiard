@@ -30,9 +30,9 @@ billiard-game/
 │   ├── physics.py     # Физический движок
 │   ├── ui.py          # Пользовательский интерфейс
 │   ├── constants.py   # Константы (размкры шаров, стола, коефф трения)
-│.  ├── rules.py       # Правила игры
-│.  ├── sound_manager.py # Менеджер звуков
-│.  ├── profiling.py   # Профайлинг
+│   ├── rules.py       # Правила игры
+│   ├── sound_manager.py # Менеджер звуков
+│   ├── profiling.py   # Профайлинг
 ├── requirements.txt  # Зависимости
 └── README.md        # Этот файл
 ```
@@ -51,7 +51,7 @@ git clone https://github.com/Autarke1aa/billiard_game.git
 cd billiard_game
 ```
 
-2. Пользователи macOs версии 10.15+ могут сразу открыть файл App/dist/BilliardGame.app
+2. Пользователи macOs версии 10.15+ могут сразу открыть файл App/BilliardGame.app
 
 ## 🎮 Функциональность по итерациям
 
