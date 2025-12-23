@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from typing import Tuple, List, Optional, Dict
 from enum import Enum, auto
@@ -7,11 +9,7 @@ from constants import BALL_RADIUS
 
 @dataclass
 class Table:
-    """Rectangular playfield used for physics and pockets.
-
-    Coordinates are given in window pixels. The rectangle describes
-    the inner area where the balls are allowed to move.
-    """
+    """Rectangular playfield used for physics and pockets."""
 
     left: int
     right: int
@@ -20,30 +18,31 @@ class Table:
 
     @property
     def width(self) -> int:
-        """Width of the inner playfield in pixels."""
         return self.right - self.left
 
     @property
     def height(self) -> int:
-        """Height of the inner playfield in pixels."""
         return self.bottom - self.top
 
     @property
     def center_x(self) -> float:
-        """X coordinate of the playfield centre."""
         return (self.left + self.right) / 2
 
     @property
     def center_y(self) -> float:
-        """Y coordinate of the playfield centre."""
         return (self.top + self.bottom) / 2
 
 
 @dataclass
 class Ball:
-    """A billiard ball with position, velocity and collision radius.
+    """Billiard ball with translation + rotation.
 
-    Coordinates are stored in window pixels, velocities in pixels per second.
+    The simulation is "2.5D":
+      - x,y and v_x,v_y are in the table plane (window pixels)
+      - angular velocity omega = (omega_x, omega_y, omega_z) is a full 3D
+        vector in world/screen coordinates (rad/s)
+      - orientation is stored as a unit quaternion q (w,x,y,z) representing
+        the rotation from body frame to world/screen frame.
     """
 
     x: float
@@ -52,20 +51,51 @@ class Ball:
     vy: float = 0.0
     radius: int = BALL_RADIUS
 
+    # Angular velocity (world coordinates), rad/s
+    omega_x: float = 0.0
+    omega_y: float = 0.0
+    omega_z: float = 0.0
+
+    # Orientation quaternion (body -> world)
+    q_w: float = 1.0
+    q_x: float = 0.0
+    q_y: float = 0.0
+    q_z: float = 0.0
+
     @property
     def position(self) -> Tuple[float, float]:
-        """Current (x, y) position of the ball."""
         return self.x, self.y
 
     @property
     def velocity(self) -> Tuple[float, float]:
-        """Current (vx, vy) velocity of the ball."""
         return self.vx, self.vy
 
     def set_velocity(self, vx: float, vy: float) -> None:
-        """Set both velocity components at once."""
         self.vx = vx
         self.vy = vy
+
+    def set_omega(self, ox: float, oy: float, oz: float) -> None:
+        self.omega_x = ox
+        self.omega_y = oy
+        self.omega_z = oz
+
+    def reset_motion(self) -> None:
+        self.vx = 0.0
+        self.vy = 0.0
+        self.omega_x = 0.0
+        self.omega_y = 0.0
+        self.omega_z = 0.0
+
+    def normalize_quaternion(self) -> None:
+        n2 = self.q_w * self.q_w + self.q_x * self.q_x + self.q_y * self.q_y + self.q_z * self.q_z
+        if n2 <= 0.0:
+            self.q_w, self.q_x, self.q_y, self.q_z = 1.0, 0.0, 0.0, 0.0
+            return
+        inv = n2 ** -0.5
+        self.q_w *= inv
+        self.q_x *= inv
+        self.q_y *= inv
+        self.q_z *= inv
 
 
 @dataclass
@@ -79,10 +109,7 @@ class Pocket:
 
 @dataclass
 class RailSegment:
-    """Straight rail collider represented as a line segment.
-
-    The segment is used only for physics and debugging overlays.
-    """
+    """Kept for backward compatibility (no longer used in the standard table)."""
 
     x1: float
     y1: float
@@ -91,7 +118,6 @@ class RailSegment:
 
 
 class BallGroup(Enum):
-    """Logical group of a ball in 8-ball."""
     CUE = auto()
     SOLID = auto()
     STRIPE = auto()
@@ -99,7 +125,6 @@ class BallGroup(Enum):
 
 
 class PlayerGroup(Enum):
-    """Assigned group for each player."""
     UNDECIDED = auto()
     SOLIDS = auto()
     STRIPES = auto()
@@ -107,7 +132,6 @@ class PlayerGroup(Enum):
 
 @dataclass
 class BallInfo:
-    """Logical wrapper around a physical Ball."""
     number: int
     group: BallGroup
     ball: Ball
@@ -116,46 +140,38 @@ class BallInfo:
 
 @dataclass
 class ShotLog:
-    """Events that happen during a single shot."""
-    first_hit: Optional[int] = None      # ball number
+    first_hit: Optional[int] = None
     pocketed: List[int] = field(default_factory=list)
-    scratch: bool = False                # cue ball potted
+    scratch: bool = False
 
 
 @dataclass
 class Achievement:
-    """Информация о достижении."""
     name: str
     description: str
-    unlocked_by: Optional[int] = None  # Player ID
-    unlocked_time: Optional[float] = None  # Time of unlocking
-    
+    unlocked_by: Optional[int] = None
+    unlocked_time: Optional[float] = None
+
+
 @dataclass
 class PlayerStats:
-    """Статистика игрока."""
-    consecutive_pots: int = 0  # In a row
+    consecutive_pots: int = 0
     current_streak: int = 0
-    total_pots: int = 0        # Total amount of clogged balls
+    total_pots: int = 0
 
 
 @dataclass
 class EightBallState:
-    """High–level state for an 8-ball game."""
     table: Table
     balls: Dict[int, BallInfo]
-    current_player: int = 0              # 0 or 1
+    current_player: int = 0
     player_groups: List[PlayerGroup] = field(
-        default_factory=lambda: [PlayerGroup.UNDECIDED,
-                                 PlayerGroup.UNDECIDED]
+        default_factory=lambda: [PlayerGroup.UNDECIDED, PlayerGroup.UNDECIDED]
     )
     game_over: bool = False
     winner: Optional[int] = None
     shot_log: ShotLog = field(default_factory=ShotLog)
-    player_stats: List[PlayerStats] = field(
-        default_factory=lambda: [PlayerStats(), PlayerStats()]
-    )
+    player_stats: List[PlayerStats] = field(default_factory=lambda: [PlayerStats(), PlayerStats()])
     achievements: List[Achievement] = field(
-        default_factory=lambda: [
-            Achievement("Три в ряд", "Забей 3 шара подряд"),
-        ]
+        default_factory=lambda: [Achievement("Три в ряд", "Забей 3 шара подряд")]
     )
