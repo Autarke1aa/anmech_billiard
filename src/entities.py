@@ -33,24 +33,30 @@ class Table:
 
 @dataclass
 class Ball:
+    """Cue ball state (position, linear velocity, and spin).
+
+    We keep a minimal rigid-sphere spin model:
+      - wx, wy: in-plane angular velocity components (top/back spin relative to motion)
+      - wz: spin about the vertical axis (side spin / english)
+    """
+
     x: float
     y: float
     vx: float = 0.0
     vy: float = 0.0
-    # Angular velocity components (rad/s). We track in-plane spin (wx, wy)
-    # that governs sliding -> rolling, and vertical spin (wz) that governs
-    # "english" on cushions.
+
+    # Angular velocity components [rad/s]
     wx: float = 0.0
     wy: float = 0.0
     wz: float = 0.0
 
-    # Visual spin marker: a point on the ball surface, stored as a unit vector
-    # in the ball's body frame. We integrate it with omega to render a spinning
-    # dot even when the ball texture itself is rotationally symmetric.
-    mx: float = 0.55
-    my: float = 0.00
-    mz: float = 0.835
     radius: int = BALL_RADIUS
+
+    # A small surface marker (unit vector) for visualizing spin.
+    # Only used for rendering; physics does not depend on it.
+    marker_x: float = 0.0
+    marker_y: float = -0.55
+    marker_z: float = 0.83
 
     @property
     def position(self) -> Tuple[float, float]:
@@ -64,7 +70,7 @@ class Ball:
         self.vx = vx
         self.vy = vy
 
-    def set_omega(self, wx: float, wy: float, wz: float) -> None:
+    def set_spin(self, wx: float, wy: float, wz: float) -> None:
         self.wx = wx
         self.wy = wy
         self.wz = wz

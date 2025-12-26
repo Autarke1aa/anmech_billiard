@@ -1,157 +1,227 @@
-import math
-from typing import Dict, Tuple
-
 import pygame
-
-from constants import (
-    BACKGROUND_COLOR,
-    BALL_RADIUS,
-    CUE_DRAW_LENGTH,
-    CUE_TIP_GAP,
-    CUEBALL_IMAGE_PATH,
-    DEBUG_OVERLAYS,
-    SHOW_CURSOR,
-    SPIN_DOT_RADIUS,
-    SPIN_WIDGET_MARGIN,
-    SPIN_WIDGET_RADIUS,
-    MAX_PULLBACK_DIST,
-    TABLE_IMAGE_PATH,
-    WINDOW_SIZE,
-)
-from entities import Ball, Pocket, RailSegment, Table
+import math
 
 
-def load_images() -> Dict[str, pygame.Surface]:
-    table_image = pygame.image.load(TABLE_IMAGE_PATH).convert_alpha()
-    cueball_image = pygame.image.load(CUEBALL_IMAGE_PATH).convert_alpha()
-    cueball_image = pygame.transform.smoothscale(
-        cueball_image, (BALL_RADIUS * 2, BALL_RADIUS * 2)
-    )
-    return {"table": table_image, "cueball": cueball_image}
+
+from entities import *
+from constants import *
+from physics import *
+
 
 
 def draw_table(screen: pygame.Surface, table_image: pygame.Surface) -> None:
+    screen.fill(BACKGROUND_COLOR)
     screen.blit(table_image, (0, 0))
 
 
-def draw_ball(screen: pygame.Surface, ball: Ball, cueball_image: pygame.Surface) -> None:
-    r = ball.radius
-    screen.blit(cueball_image, (ball.x - r, ball.y - r))
-
-    # Visual spin marker (a dot on the surface). We project (mx,my,mz) -> (mx,my)
-    # and draw only if it's on the visible hemisphere.
-    if ball.mz > 0.0:
-        dot_x = ball.x + r * ball.mx
-        dot_y = ball.y - r * ball.my
-        pygame.draw.circle(screen, (20, 20, 20), (int(dot_x), int(dot_y)), SPIN_DOT_RADIUS)
-
-
-def draw_pockets(screen: pygame.Surface, pockets: Tuple[Pocket, ...]) -> None:
-    if not DEBUG_OVERLAYS:
-        return
-    for pocket in pockets:
-        pygame.draw.circle(screen, (0, 255, 255), (int(pocket.x), int(pocket.y)), int(pocket.radius), 2)
-
-
-def draw_rail_segments(screen: pygame.Surface, segments: Tuple[RailSegment, ...]) -> None:
-    if not DEBUG_OVERLAYS:
-        return
-    for seg in segments:
-        pygame.draw.line(screen, (255, 0, 255), (seg.x1, seg.y1), (seg.x2, seg.y2), 3)
-
-
-def draw_cursor_coordinates(screen: pygame.Surface, font: pygame.font.Font) -> None:
-    if not SHOW_CURSOR:
-        return
-    x, y = pygame.mouse.get_pos()
-    text = font.render(f"Cursor: ({x}, {y})", True, (255, 255, 255))
-    screen.blit(text, (10, 10))
-
-
-def spin_widget_center() -> Tuple[int, int]:
-    cx = WINDOW_SIZE[0] - SPIN_WIDGET_MARGIN - SPIN_WIDGET_RADIUS
-    cy = SPIN_WIDGET_MARGIN + SPIN_WIDGET_RADIUS
-    return cx, cy
-
-
-def is_point_in_spin_widget(pos: Tuple[int, int]) -> bool:
-    cx, cy = spin_widget_center()
-    px, py = pos
-    return (px - cx) ** 2 + (py - cy) ** 2 <= SPIN_WIDGET_RADIUS ** 2
-
-
-def spin_offset_from_mouse(pos: Tuple[int, int]) -> Tuple[float, float]:
-    """Map mouse position to normalized spin offset in [-1,1]^2 within the widget."""
-    cx, cy = spin_widget_center()
-    px, py = pos
-    dx = px - cx
-    dy = py - cy
-    r = float(SPIN_WIDGET_RADIUS)
-    if dx == 0 and dy == 0:
-        return (0.0, 0.0)
-    mag = math.hypot(dx, dy)
-    if mag > r:
-        dx *= r / mag
-        dy *= r / mag
-    return (dx / r, dy / r)
-
-
-def draw_spin_widget(screen: pygame.Surface, spin_offset: Tuple[float, float]) -> None:
-    cx, cy = spin_widget_center()
-    r = SPIN_WIDGET_RADIUS
-
-    # Outer ball
-    pygame.draw.circle(screen, (235, 235, 235), (cx, cy), r, 0)
-    pygame.draw.circle(screen, (30, 30, 30), (cx, cy), r, 2)
-
-    # Crosshair
-    pygame.draw.line(screen, (50, 50, 50), (cx - r, cy), (cx + r, cy), 1)
-    pygame.draw.line(screen, (50, 50, 50), (cx, cy - r), (cx, cy + r), 1)
-
-    # Chosen hit point
-    sx, sy = spin_offset
-    dot_x = cx + int(sx * r)
-    dot_y = cy + int(sy * r)
-    pygame.draw.circle(screen, (0, 0, 0), (dot_x, dot_y), 6)
-    pygame.draw.circle(screen, (255, 255, 255), (dot_x, dot_y), 6, 1)
-
-
-def draw_aim_line(screen: pygame.Surface, ball: Ball, aim_pos: Tuple[int, int]) -> None:
-    pygame.draw.line(screen, (255, 255, 255), (ball.x, ball.y), aim_pos, 2)
-
-
-def draw_cue(screen: pygame.Surface, ball: Ball, aim_pos: Tuple[int, int]) -> None:
-    """Draw a simple cue stick aligned with the shot direction."""
-    cx, cy = ball.x, ball.y
-    ax, ay = aim_pos
-
-    dx = cx - ax
-    dy = cy - ay
-    dist = math.hypot(dx, dy)
-    if dist <= 1e-6:
-        return
-    ux, uy = dx / dist, dy / dist
-
-    # Cue tip sits slightly away from the ball
-    tip_x = cx - ux * (ball.radius + CUE_TIP_GAP)
-    tip_y = cy - uy * (ball.radius + CUE_TIP_GAP)
-
-    # Pull-back distance increases cue length behind the ball
-    pullback = min(dist, float(MAX_PULLBACK_DIST))
-    end_x = tip_x - ux * (CUE_DRAW_LENGTH + pullback)
-    end_y = tip_y - uy * (CUE_DRAW_LENGTH + pullback)
-
-    # Shaft
-    pygame.draw.line(screen, (180, 140, 90), (end_x, end_y), (tip_x, tip_y), 7)
-    # Tip
-    pygame.draw.line(
+def draw_playfield_debug(screen: pygame.Surface, table: Table) -> None:
+    """Draw the physics rectangle so you can visually check the rails."""
+    pygame.draw.rect(
         screen,
-        (235, 235, 235),
-        (tip_x, tip_y),
-        (tip_x - ux * 18, tip_y - uy * 18),
-        5,
+        (255, 0, 0),
+        pygame.Rect(
+            table.left,
+            table.top,
+            table.width,
+            table.height,
+        ),
+        width=2,
     )
 
 
-def fill_background(screen: pygame.Surface) -> None:
-    screen.fill(BACKGROUND_COLOR)
+def draw_pockets_debug(screen: pygame.Surface, pockets: List[Pocket]) -> None:
+    """Draw simple black circles where pot region is."""
+    for p in pockets:
+        pygame.draw.circle(
+            screen,
+            (0, 0, 0),
+            (int(p.x), int(p.y)),
+            int(p.radius),
+            width=0,
+        )
+
+
+def draw_rail_segments_debug(
+    screen: pygame.Surface,
+    segments: List[RailSegment],
+) -> None:
+    """Draw custom rail segments as magenta lines."""
+    for s in segments:
+        pygame.draw.line(
+            screen,
+            (255, 0, 255),
+            (int(s.x1), int(s.y1)),
+            (int(s.x2), int(s.y2)),
+            width=3,
+        )
+
+
+def draw_calibration_points(
+    screen: pygame.Surface,
+    points: List[Tuple[int, int]],
+) -> None:
+    """Draw small crosses where you right-clicked."""
+    for x, y in points:
+        pygame.draw.line(screen, (255, 0, 255), (x - 5, y), (x + 5, y), 1)
+        pygame.draw.line(screen, (255, 0, 255), (x, y - 5), (x, y + 5), 1)
+
+
+def draw_ball(
+    screen: pygame.Surface,
+    ball: Ball,
+    cueball_image: pygame.Surface,
+) -> None:
+    rect = cueball_image.get_rect(center=(int(ball.x), int(ball.y)))
+    screen.blit(cueball_image, rect)
+
+
+def draw_aim_line(
+    screen: pygame.Surface,
+    start_pos: Tuple[int, int],
+    current_pos: Tuple[int, int],
+) -> None:
+    pygame.draw.line(screen, (255, 255, 0), start_pos, current_pos, width=2)
+
+
+def draw_potted_message(
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+    text: str,
+) -> None:
+    surf = font.render(text, True, (255, 255, 255))
+    rect = surf.get_rect(midtop=(WINDOW_SIZE[0] // 2, 10))
+    bg_rect = rect.inflate(20, 10)
+    pygame.draw.rect(screen, (0, 0, 0), bg_rect)
+    screen.blit(surf, rect)
+
+
+def draw_mouse_coords(
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+) -> None:
+    """Draw current mouse coordinates in pixels in the bottom-left corner."""
+    mx, my = pygame.mouse.get_pos()
+    text = f"({mx}, {my})"
+    surf = font.render(text, True, (255, 255, 255))
+    rect = surf.get_rect(bottomleft=(50, WINDOW_SIZE[1] - 50))
+    bg_rect = rect.inflate(10, 4)
+    pygame.draw.rect(screen, (0, 0, 0), bg_rect)
+    screen.blit(surf, rect)
+
+def spin_widget_center() -> Tuple[int, int]:
+    """Right-margin placement for the spin selector."""
+    cx = WINDOW_SIZE[0] - SPIN_WIDGET_MARGIN - SPIN_WIDGET_RADIUS
+    cy = WINDOW_SIZE[1] // 2
+    return cx, cy
+
+
+def draw_spin_widget(
+    screen: pygame.Surface,
+    spin_offset: Tuple[float, float],
+    font: pygame.font.Font,
+) -> None:
+    """Draw the small cue-ball spin selector.
+
+    spin_offset is normalized in [-1, 1] for both axes.
+    x: left/right english
+    y: topspin/backspin (up=top, down=back)
+    """
+    cx, cy = spin_widget_center()
+    R = SPIN_WIDGET_RADIUS
+
+    # Outer circle
+    pygame.draw.circle(screen, (245, 245, 245), (cx, cy), R)
+    pygame.draw.circle(screen, (40, 40, 40), (cx, cy), R, 2)
+
+    # Crosshair
+    pygame.draw.line(screen, (120, 120, 120), (cx - R, cy), (cx + R, cy), 1)
+    pygame.draw.line(screen, (120, 120, 120), (cx, cy - R), (cx, cy + R), 1)
+
+    # Limit dot inside circle
+    sx, sy = spin_offset
+    sx = max(-1.0, min(1.0, sx))
+    sy = max(-1.0, min(1.0, sy))
+    # Keep inside radius
+    dot_x = cx + int(sx * (R - 10))
+    dot_y = cy - int(sy * (R - 10))  # screen y grows downward
+
+    pygame.draw.circle(screen, (220, 40, 40), (dot_x, dot_y), 6)
+    pygame.draw.circle(screen, (0, 0, 0), (dot_x, dot_y), 6, 1)
+
+    # Label
+    label = font.render("SPIN", True, (20, 20, 20))
+    screen.blit(label, label.get_rect(midtop=(cx, cy + R + 8)))
+
+
+def spin_widget_hit_test(pos: Tuple[int, int]) -> bool:
+    """Return True if pos is inside the spin selector circle."""
+    x, y = pos
+    cx, cy = spin_widget_center()
+    dx = x - cx
+    dy = y - cy
+    return (dx * dx + dy * dy) <= (SPIN_WIDGET_RADIUS * SPIN_WIDGET_RADIUS)
+
+
+def spin_offset_from_mouse(pos: Tuple[int, int]) -> Tuple[float, float]:
+    """Convert mouse pos to normalized spin offset in [-1,1]."""
+    x, y = pos
+    cx, cy = spin_widget_center()
+    R = float(SPIN_WIDGET_RADIUS - 10)
+    dx = (x - cx) / R
+    dy = (cy - y) / R  # invert y
+    # Clamp to unit disk
+    r2 = dx * dx + dy * dy
+    if r2 > 1.0:
+        r = math.sqrt(r2)
+        dx /= r
+        dy /= r
+    return (dx, dy)
+
+
+def draw_cue_stick(
+    screen: pygame.Surface,
+    cue_ball: Ball,
+    aim_current: Tuple[int, int],
+) -> None:
+    """Draw a simple cue stick aligned with the aim line."""
+    bx, by = cue_ball.x, cue_ball.y
+    mx, my = aim_current
+    dx = mx - bx
+    dy = my - by
+    dist = math.hypot(dx, dy)
+    if dist < 1.0:
+        return
+    ux = dx / dist
+    uy = dy / dist
+
+    # Cue is drawn behind the ball (opposite direction)
+    back_len = 220
+    tip_gap = cue_ball.radius + 6
+    x1 = bx - ux * (back_len + tip_gap)
+    y1 = by - uy * (back_len + tip_gap)
+    x2 = bx - ux * tip_gap
+    y2 = by - uy * tip_gap
+
+    pygame.draw.line(screen, (175, 140, 90), (int(x1), int(y1)), (int(x2), int(y2)), 10)
+    pygame.draw.line(screen, (70, 50, 30), (int(x1), int(y1)), (int(x2), int(y2)), 2)
+    # Tip
+    pygame.draw.circle(screen, (240, 240, 240), (int(x2), int(y2)), 6)
+    pygame.draw.circle(screen, (30, 30, 30), (int(x2), int(y2)), 6, 1)
+
+
+def draw_power_bar(
+    screen: pygame.Surface,
+    power_ratio: float,
+    font: pygame.font.Font,
+) -> None:
+    """Draw a compact power indicator near the bottom-left."""
+    power_ratio = max(0.0, min(1.0, power_ratio))
+    x = POWER_BAR_MARGIN
+    y = WINDOW_SIZE[1] - POWER_BAR_MARGIN - POWER_BAR_HEIGHT - 18
+
+    pygame.draw.rect(screen, (30, 30, 30), (x, y, POWER_BAR_WIDTH, POWER_BAR_HEIGHT), 2)
+    fill_w = int(POWER_BAR_WIDTH * power_ratio)
+    pygame.draw.rect(screen, (220, 40, 40), (x, y, fill_w, POWER_BAR_HEIGHT))
+
+    label = font.render("POWER", True, (240, 240, 240))
+    screen.blit(label, (x, y - 18))
