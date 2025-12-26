@@ -37,19 +37,20 @@ class Ball:
     y: float
     vx: float = 0.0
     vy: float = 0.0
-    radius: int = BALL_RADIUS
-
-    # Angular velocity components (rad/s).
-    # (wx, wy) control top/backspin through table friction; wz is side-spin (English).
+    # Angular velocity components (rad/s). We track in-plane spin (wx, wy)
+    # that governs sliding -> rolling, and vertical spin (wz) that governs
+    # "english" on cushions.
     wx: float = 0.0
     wy: float = 0.0
     wz: float = 0.0
 
-    # A single marker on the ball surface, tracked in world coordinates.
-    # This makes the ball *visibly* spin without requiring true texture mapping.
-    marker_x: float = 0.0
-    marker_y: float = -0.55
-    marker_z: float = 0.835
+    # Visual spin marker: a point on the ball surface, stored as a unit vector
+    # in the ball's body frame. We integrate it with omega to render a spinning
+    # dot even when the ball texture itself is rotationally symmetric.
+    mx: float = 0.55
+    my: float = 0.00
+    mz: float = 0.835
+    radius: int = BALL_RADIUS
 
     @property
     def position(self) -> Tuple[float, float]:
@@ -59,18 +60,15 @@ class Ball:
     def velocity(self) -> Tuple[float, float]:
         return self.vx, self.vy
 
-    @property
-    def omega(self) -> Tuple[float, float, float]:
-        return self.wx, self.wy, self.wz
-
     def set_velocity(self, vx: float, vy: float) -> None:
         self.vx = vx
         self.vy = vy
 
-    def set_spin(self, wx: float, wy: float, wz: float) -> None:
+    def set_omega(self, wx: float, wy: float, wz: float) -> None:
         self.wx = wx
         self.wy = wy
         self.wz = wz
+
 
 @dataclass
 class Pocket:
