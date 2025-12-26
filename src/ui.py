@@ -71,8 +71,45 @@ def draw_ball(
     ball: Ball,
     cueball_image: pygame.Surface,
 ) -> None:
-    rect = cueball_image.get_rect(center=(int(ball.x), int(ball.y)))
-    screen.blit(cueball_image, rect)
+    """Draw the cue ball procedurally with a rotating marker dot.
+
+    Using a plain cue-ball sprite makes spin invisible. Here we draw a
+    simple shaded circle and project a small surface-marker dot that
+    moves according to the ball's angular velocity (see physics._update_marker).
+    """
+
+    cx, cy = int(ball.x), int(ball.y)
+    R = int(ball.radius)
+
+    # Base ball
+    pygame.draw.circle(screen, (245, 245, 245), (cx, cy), R)
+    pygame.draw.circle(screen, (35, 35, 35), (cx, cy), R, 2)
+
+    # Subtle highlight (fake lighting)
+    hx = cx - max(2, R // 3)
+    hy = cy - max(2, R // 3)
+    pygame.draw.circle(screen, (255, 255, 255), (hx, hy), max(2, R // 3))
+
+    # Spin marker dot (projected unit vector on sphere)
+    mx = getattr(ball, "marker_x", 0.0)
+    my = getattr(ball, "marker_y", 0.0)
+    mz = getattr(ball, "marker_z", 1.0)
+
+    # In a top-down render we only "see" the front hemisphere (mz > 0).
+    # When it goes behind, we either hide it or draw it faintly.
+    dx = int(mx * R)
+    dy = int(my * R)
+
+    # Size/visibility depends on depth (mz)
+    if mz >= 0.0:
+        dot_r = max(2, int(R * (0.10 + 0.06 * mz)))
+        color = (220, 60, 60)
+        pygame.draw.circle(screen, color, (cx + dx, cy + dy), dot_r)
+        pygame.draw.circle(screen, (0, 0, 0), (cx + dx, cy + dy), dot_r, 1)
+    else:
+        # Draw a faint "back" marker so the user can still read spin direction.
+        dot_r = max(2, int(R * 0.08))
+        pygame.draw.circle(screen, (140, 140, 140), (cx + dx, cy + dy), dot_r)
 
 
 def draw_aim_line(
