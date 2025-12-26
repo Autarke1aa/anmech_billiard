@@ -77,12 +77,12 @@ def _apply_shot_spin(cue_ball: Ball, spin_offset: Tuple[float, float]) -> None:
 
     sx, sy = spin_offset  # [-1,1]
     # sy: topspin/backspin multiplier around the rolling axis
-    mult = 1.0 + TOP_BACK_GAIN * sy
+    mult = TOP_BACK_GAIN * sy
     cue_ball.wx = wx_roll * mult
     cue_ball.wy = wy_roll * mult
 
     # sx: side spin about z
-    cue_ball.wz = SIDE_SPIN_GAIN * sx * (v / R)
+    cue_ball.wz = -SIDE_SPIN_GAIN * sx * (v / R)
 
 
 def run() -> None:
