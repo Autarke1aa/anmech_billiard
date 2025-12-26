@@ -48,6 +48,7 @@ from ui import (
     spin_widget_hit_test,
 )
 
+
 def _load_and_scale(path: str, size: Tuple[int, int], alpha: bool) -> pygame.Surface:
     try:
         surf = pygame.image.load(path)
@@ -92,7 +93,8 @@ def run() -> None:
 
     # images
     table_image = _load_and_scale(TABLE_IMAGE_PATH, WINDOW_SIZE, alpha=False)
-    cueball_image = _load_and_scale(CUEBALL_IMAGE_PATH, (BALL_RADIUS * 2, BALL_RADIUS * 2), alpha=True)
+    cueball_image = _load_and_scale(
+        CUEBALL_IMAGE_PATH, (BALL_RADIUS * 2, BALL_RADIUS * 2), alpha=True)
 
     font = pygame.font.SysFont(None, 28)
     coord_font = pygame.font.SysFont(None, 22)
@@ -231,7 +233,6 @@ def run() -> None:
         draw_ball(screen, cue_ball, cueball_image)
 
         if aiming and aim_start is not None and aim_current is not None:
-            draw_cue_stick(screen, cue_ball, aim_current)
             draw_aim_line(screen, aim_start, aim_current)
 
             # Power bar (based on drag distance)

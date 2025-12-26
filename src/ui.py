@@ -2,11 +2,9 @@ import pygame
 import math
 
 
-
 from entities import *
 from constants import *
 from physics import *
-
 
 
 def draw_table(screen: pygame.Surface, table_image: pygame.Surface) -> None:
@@ -145,6 +143,7 @@ def draw_mouse_coords(
     pygame.draw.rect(screen, (0, 0, 0), bg_rect)
     screen.blit(surf, rect)
 
+
 def spin_widget_center() -> Tuple[int, int]:
     """Right-margin placement for the spin selector."""
     cx = WINDOW_SIZE[0] - SPIN_WIDGET_MARGIN - SPIN_WIDGET_RADIUS
@@ -186,7 +185,7 @@ def draw_spin_widget(
     pygame.draw.circle(screen, (0, 0, 0), (dot_x, dot_y), 6, 1)
 
     # Label
-    label = font.render("SPIN", True, (20, 20, 20))
+    label = font.render("SPIN", True, (255, 255, 255))
     screen.blit(label, label.get_rect(midtop=(cx, cy + R + 8)))
 
 
@@ -239,8 +238,10 @@ def draw_cue_stick(
     x2 = bx - ux * tip_gap
     y2 = by - uy * tip_gap
 
-    pygame.draw.line(screen, (175, 140, 90), (int(x1), int(y1)), (int(x2), int(y2)), 10)
-    pygame.draw.line(screen, (70, 50, 30), (int(x1), int(y1)), (int(x2), int(y2)), 2)
+    pygame.draw.line(screen, (175, 140, 90),
+                     (int(x1), int(y1)), (int(x2), int(y2)), 10)
+    pygame.draw.line(screen, (70, 50, 30), (int(x1), int(y1)),
+                     (int(x2), int(y2)), 2)
     # Tip
     pygame.draw.circle(screen, (240, 240, 240), (int(x2), int(y2)), 6)
     pygame.draw.circle(screen, (30, 30, 30), (int(x2), int(y2)), 6, 1)
@@ -256,7 +257,8 @@ def draw_power_bar(
     x = POWER_BAR_MARGIN
     y = WINDOW_SIZE[1] - POWER_BAR_MARGIN - POWER_BAR_HEIGHT - 18
 
-    pygame.draw.rect(screen, (30, 30, 30), (x, y, POWER_BAR_WIDTH, POWER_BAR_HEIGHT), 2)
+    pygame.draw.rect(screen, (30, 30, 30),
+                     (x, y, POWER_BAR_WIDTH, POWER_BAR_HEIGHT), 2)
     fill_w = int(POWER_BAR_WIDTH * power_ratio)
     pygame.draw.rect(screen, (220, 40, 40), (x, y, fill_w, POWER_BAR_HEIGHT))
 
