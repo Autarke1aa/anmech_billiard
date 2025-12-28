@@ -9,6 +9,7 @@ from physics import (
     apply_friction,
     create_standard_pockets,
     handle_segment_collisions,
+    handle_ball_ball_collisions,
     handle_wall_collision,
     is_ball_potted,
     reset_cue_ball,
@@ -30,6 +31,7 @@ from constants import (
     TABLE_TOP,
     WINDOW_SIZE,
     POT_MESSAGE_DURATION,
+    REPOSITION_SPEED,
 )
 from ui import (
     draw_aim_line,
@@ -85,10 +87,106 @@ def _apply_shot_spin(cue_ball: Ball, spin_offset: Tuple[float, float]) -> None:
     cue_ball.wz = -SIDE_SPIN_GAIN * sx * (v / R)
 
 
+
+
+def _is_ball_stopped(ball: Ball) -> bool:
+    return (
+        (ball.vx, ball.vy) == (0.0, 0.0)
+        and ball.wx == 0.0
+        and ball.wy == 0.0
+        and ball.wz == 0.0
+    )
+
+
+def _all_balls_stopped(balls: List[Ball]) -> bool:
+    return all(_is_ball_stopped(b) for b in balls)
+
+
+def _reset_ball_motion(ball: Ball) -> None:
+    ball.vx = 0.0
+    ball.vy = 0.0
+    ball.wx = 0.0
+    ball.wy = 0.0
+    ball.wz = 0.0
+    # Reset marker to a visible "front" point (matches reset_cue_ball)
+    ball.marker_x = 0.0
+    ball.marker_y = -0.55
+    ball.marker_z = 0.83
+
+
+def _clamp_ball_to_table(ball: Ball, table: Table) -> None:
+    R = float(ball.radius)
+    ball.x = max(table.left + R, min(table.right - R, ball.x))
+    ball.y = max(table.top + R, min(table.bottom - R, ball.y))
+
+
+def _try_move_ball(
+    ball: Ball,
+    dx: float,
+    dy: float,
+    table: Table,
+    pockets,
+    other_ball: Ball,
+) -> None:
+    if dx == 0.0 and dy == 0.0:
+        return
+
+    old_x, old_y = ball.x, ball.y
+    ball.x += dx
+    ball.y += dy
+    _clamp_ball_to_table(ball, table)
+
+    # Prevent overlap with the other ball
+    min_dist = float(ball.radius + other_ball.radius) + 1.0
+    if math.hypot(ball.x - other_ball.x, ball.y - other_ball.y) < min_dist:
+        ball.x, ball.y = old_x, old_y
+        return
+
+    # Prevent placing the ball inside a pocket
+    for p in pockets:
+        if math.hypot(ball.x - p.x, ball.y - p.y) < float(ball.radius + p.radius) + 1.0:
+            ball.x, ball.y = old_x, old_y
+            return
+
+    _reset_ball_motion(ball)
+
+
+def _respot_object_ball(
+    ball: Ball,
+    table: Table,
+    pockets,
+    avoid_ball: Ball,
+) -> None:
+    """Place the object ball on the right side of the table, avoiding pockets/overlaps."""
+    x0 = table.center_x + table.width * 0.25
+    y0 = table.center_y
+
+    # Try a few vertical offsets to avoid overlaps/pockets.
+    offsets = [0.0, 2.2 * ball.radius, -2.2 * ball.radius, 4.4 * ball.radius, -4.4 * ball.radius]
+    for off in offsets:
+        ball.x = x0
+        ball.y = y0 + off
+        _clamp_ball_to_table(ball, table)
+
+        ok = True
+        if math.hypot(ball.x - avoid_ball.x, ball.y - avoid_ball.y) < float(ball.radius + avoid_ball.radius) + 1.0:
+            ok = False
+
+        if ok:
+            for p in pockets:
+                if math.hypot(ball.x - p.x, ball.y - p.y) < float(ball.radius + p.radius) + 2.0:
+                    ok = False
+                    break
+
+        if ok:
+            break
+
+    _reset_ball_motion(ball)
+
 def run() -> None:
     pygame.init()
     screen = pygame.display.set_mode(WINDOW_SIZE)
-    pygame.display.set_caption("Billiard – one-ball practice (spin + rails)")
+    pygame.display.set_caption("Billiard – two-ball practice (spin + rails)")
     clock = pygame.time.Clock()
 
     # images
@@ -103,6 +201,16 @@ def run() -> None:
     table = Table(TABLE_LEFT, TABLE_RIGHT, TABLE_TOP, TABLE_BOTTOM)
     cue_ball = Ball(x=table.center_x, y=table.center_y, radius=BALL_RADIUS)
     pockets = create_standard_pockets(table, POCKET_RADIUS)
+    # Black object ball (with a spin marker dot, same as the cue ball)
+    object_ball = Ball(
+        x=table.center_x + table.width * 0.25,
+        y=table.center_y,
+        radius=BALL_RADIUS,
+        color=(25, 25, 25),
+    )
+    _respot_object_ball(object_ball, table, pockets, avoid_ball=cue_ball)
+
+    balls = [cue_ball, object_ball]
 
     rail_segments: List[RailSegment] = [
         # MIDDLE POCKETS
@@ -165,7 +273,7 @@ def run() -> None:
                         continue
 
                     # Aiming starts only when the ball is at rest
-                    if (cue_ball.vx, cue_ball.vy) == (0.0, 0.0):
+                    if _all_balls_stopped(balls):
                         aiming = True
                         aim_start = (int(cue_ball.x), int(cue_ball.y))
                         aim_current = event.pos
@@ -208,18 +316,46 @@ def run() -> None:
                     aim_start = None
                     aim_current = None
 
-        # ---------------- Physics ----------------
-        if (cue_ball.vx, cue_ball.vy) != (0.0, 0.0) or abs(getattr(cue_ball, 'wz', 0.0)) > 0.0:
-            update_position(cue_ball, dt)
 
-            if is_ball_potted(cue_ball, pockets):
-                reset_cue_ball(cue_ball, table)
-                last_potted_time = total_time
-                last_potted_text = "Cue ball potted — respotted"
-            else:
-                handle_wall_collision(cue_ball, table)
-                handle_segment_collisions(cue_ball, rail_segments)
-                apply_friction(cue_ball, 0.0, dt, MIN_SPEED)
+        # ---------------- Reposition balls (only when fully stopped) ----------------
+        if _all_balls_stopped(balls) and not aiming and not dragging_spin:
+            keys = pygame.key.get_pressed()
+            step = REPOSITION_SPEED * dt
+
+            cue_dx = (-step if keys[pygame.K_LEFT] else 0.0) + (step if keys[pygame.K_RIGHT] else 0.0)
+            cue_dy = (-step if keys[pygame.K_UP] else 0.0) + (step if keys[pygame.K_DOWN] else 0.0)
+
+            obj_dx = (-step if keys[pygame.K_a] else 0.0) + (step if keys[pygame.K_d] else 0.0)
+            obj_dy = (-step if keys[pygame.K_w] else 0.0) + (step if keys[pygame.K_s] else 0.0)
+
+            _try_move_ball(cue_ball, cue_dx, cue_dy, table, pockets, other_ball=object_ball)
+            _try_move_ball(object_ball, obj_dx, obj_dy, table, pockets, other_ball=cue_ball)
+
+        # ---------------- Physics ----------------
+        if not _all_balls_stopped(balls):
+            # Integrate positions for active balls
+            for b in balls:
+                if not _is_ball_stopped(b):
+                    update_position(b, dt)
+
+            # Resolve ball-ball collisions (may set previously-stopped balls in motion)
+            handle_ball_ball_collisions(balls)
+
+            for b in balls:
+                if is_ball_potted(b, pockets):
+                    if b is cue_ball:
+                        reset_cue_ball(cue_ball, table)
+                        last_potted_time = total_time
+                        last_potted_text = "Cue ball potted — respotted"
+                    else:
+                        _respot_object_ball(object_ball, table, pockets, avoid_ball=cue_ball)
+                        last_potted_time = total_time
+                        last_potted_text = "Object ball potted — respotted"
+                    continue
+
+                handle_wall_collision(b, table)
+                handle_segment_collisions(b, rail_segments)
+                apply_friction(b, 0.0, dt, MIN_SPEED)
 
         # ---------------- Draw ----------------
         draw_table(screen, table_image)
@@ -230,6 +366,7 @@ def run() -> None:
             draw_rail_segments_debug(screen, rail_segments)
             draw_calibration_points(screen, calibration_points)
 
+        draw_ball(screen, object_ball, cueball_image)
         draw_ball(screen, cue_ball, cueball_image)
 
         if aiming and aim_start is not None and aim_current is not None:

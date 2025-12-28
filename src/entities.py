@@ -52,6 +52,9 @@ class Ball:
 
     radius: int = BALL_RADIUS
 
+
+    # Base RGB for rendering (cue ball is bright; object balls may override)
+    color: Tuple[int, int, int] = (245, 245, 245)
     # A small surface marker (unit vector) for visualizing spin.
     # Only used for rendering; physics does not depend on it.
     marker_x: float = 0.0

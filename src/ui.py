@@ -80,13 +80,27 @@ def draw_ball(
     R = int(ball.radius)
 
     # Base ball
-    pygame.draw.circle(screen, (245, 245, 245), (cx, cy), R)
-    pygame.draw.circle(screen, (35, 35, 35), (cx, cy), R, 2)
 
-    # Subtle highlight (fake lighting)
+    base = getattr(ball, "color", (245, 245, 245))
+    # Perceived luminance to choose a contrasting rim
+    lum = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2]
+    rim = (35, 35, 35) if lum >= 128.0 else (220, 220, 220)
+    dot_outline = (0, 0, 0) if lum >= 128.0 else (245, 245, 245)
+
+    # Subtle highlight derived from the base color (fake lighting)
+    highlight = (
+        int(base[0] + (255 - base[0]) * 0.35),
+        int(base[1] + (255 - base[1]) * 0.35),
+        int(base[2] + (255 - base[2]) * 0.35),
+    )
+
+    # Base ball
+    pygame.draw.circle(screen, base, (cx, cy), R)
+    pygame.draw.circle(screen, rim, (cx, cy), R, 2)
+
     hx = cx - max(2, R // 3)
     hy = cy - max(2, R // 3)
-    pygame.draw.circle(screen, (255, 255, 255), (hx, hy), max(2, R // 3))
+    pygame.draw.circle(screen, highlight, (hx, hy), max(2, R // 3))
 
     # Spin marker dot (projected unit vector on sphere)
     mx = getattr(ball, "marker_x", 0.0)
@@ -103,7 +117,7 @@ def draw_ball(
         dot_r = max(2, int(R * (0.10 + 0.06 * mz)))
         color = (220, 60, 60)
         pygame.draw.circle(screen, color, (cx + dx, cy + dy), dot_r)
-        pygame.draw.circle(screen, (0, 0, 0), (cx + dx, cy + dy), dot_r, 1)
+        pygame.draw.circle(screen, dot_outline, (cx + dx, cy + dy), dot_r, 1)
     else:
         # Draw a faint "back" marker so the user can still read spin direction.
         dot_r = max(2, int(R * 0.08))

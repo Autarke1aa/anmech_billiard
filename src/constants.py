@@ -46,6 +46,12 @@ MU_K_SLIDE: Final[float] = 0.22  # kinetic (sliding) friction coefficient
 MU_R_ROLL: Final[float] = 0.015  # rolling resistance coefficient
 MU_RAIL: Final[float] = 0.20     # cushion tangential friction coefficient
 
+# Ball-ball restitution (phenomenological; 1.0 = perfectly elastic)
+BALL_RESTITUTION: Final[float] = 0.93
+
+# Repositioning speed when moving balls by keyboard [px/s]
+REPOSITION_SPEED: Final[float] = 300.0
+
 # Spin gains (dimensionless; scaled by v/R)
 # maps spin widget vertical offset to topspin/backspin
 TOP_BACK_GAIN: Final[float] = 1.6

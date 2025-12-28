@@ -3,6 +3,7 @@ from typing import List, Tuple
 
 from constants import (
     BALL_RADIUS,
+    BALL_RESTITUTION,
     GRAVITY,
     MIN_SPEED,
     MIN_SPIN,
@@ -262,6 +263,69 @@ def handle_segment_collisions(ball: Ball, segments: List[RailSegment]) -> None:
             # Impulse
             _apply_rail_impulse(ball, nx=nx, ny=ny)
 
+
+
+
+def handle_ball_ball_collisions(balls: List[Ball], restitution: float = BALL_RESTITUTION) -> None:
+    """Resolve pairwise ball-ball collisions (equal-mass spheres in 2D).
+
+    This is a pragmatic, stable impulse model:
+      - positional separation to remove overlap
+      - normal impulse with coefficient of restitution
+    Spin-transfer during impact is intentionally omitted (the cloth model already
+    visualizes spin via the marker; full tangential impulse is more involved).
+    """
+    n = len(balls)
+    if n < 2:
+        return
+
+    for i in range(n):
+        for j in range(i + 1, n):
+            a = balls[i]
+            b = balls[j]
+
+            dx = b.x - a.x
+            dy = b.y - a.y
+            dist = math.hypot(dx, dy)
+            min_dist = float(a.radius + b.radius)
+
+            if dist <= 1e-9:
+                # Prevent division-by-zero; choose an arbitrary but consistent normal.
+                nx, ny = 1.0, 0.0
+                dist = min_dist
+            else:
+                nx, ny = dx / dist, dy / dist
+
+            # Collision occurs when spheres overlap or touch.
+            if dist > min_dist:
+                continue
+
+            # --- Positional correction (split overlap) ---
+            overlap = (min_dist - dist) if dist < min_dist else 0.0
+            if overlap > 0.0:
+                a.x -= nx * (overlap * 0.5)
+                a.y -= ny * (overlap * 0.5)
+                b.x += nx * (overlap * 0.5)
+                b.y += ny * (overlap * 0.5)
+
+            # --- Velocity impulse along normal ---
+            rvx = b.vx - a.vx
+            rvy = b.vy - a.vy
+            vn = rvx * nx + rvy * ny
+
+            # If balls are already separating, do not apply an impulse.
+            if vn >= 0.0:
+                continue
+
+            # Equal masses m=1 => denom = 2
+            j_imp = -(1.0 + restitution) * vn / 2.0
+            ix = j_imp * nx
+            iy = j_imp * ny
+
+            a.vx -= ix
+            a.vy -= iy
+            b.vx += ix
+            b.vy += iy
 
 # ----------------------- Pockets / helpers -----------------------
 
