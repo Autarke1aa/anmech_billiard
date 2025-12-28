@@ -15,7 +15,7 @@ BALL_RADIUS: Final[int] = 27
 FRICTION_COEFF: Final[float] = 0.5
 MIN_SPEED: Final[float] = 15
 
-POWER_SCALE: Final[float] = 3.5
+POWER_SCALE: Final[float] = 10
 FPS: Final[int] = 60
 
 TABLE_IMAGE_PATH: Final[str] = "assets/pool_table.png"
