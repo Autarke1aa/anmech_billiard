@@ -257,6 +257,22 @@ def run() -> None:
             if event.type == pygame.QUIT:
                 running = False
 
+            elif event.type == pygame.KEYDOWN:
+                # Practice reset: respot both balls immediately
+                if event.key == pygame.K_n:
+                    reset_cue_ball(cue_ball, table)
+                    _respot_object_ball(object_ball, table, pockets, avoid_ball=cue_ball)
+                    # Cancel any aiming / UI drag state
+                    aiming = False
+                    aim_start = None
+                    aim_current = None
+                    dragging_spin = False
+                    spin_offset = (0.0, 0.0)
+
+                    last_potted_time = total_time
+                    last_potted_text = "Balls respotted"
+                    continue
+
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 # Right-click calibration
                 if event.button == 3:
