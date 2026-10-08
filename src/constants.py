@@ -41,8 +41,8 @@ MIDDLE_MOUTH_RIGHT_X: Final[int] = 864
 
 # Physics (document-based)
 # px/s^2 effective gravity scale for friction in pixel units
-GRAVITY: Final[float] = 980.0
-MU_K_SLIDE: Final[float] = 0.22  # kinetic (sliding) friction coefficient
+GRAVITY: Final[float] = 1500.0
+MU_K_SLIDE: Final[float] = 0.34  # kinetic (sliding) friction coefficient
 MU_R_ROLL: Final[float] = 0.015  # rolling resistance coefficient
 MU_RAIL: Final[float] = 0.20     # cushion tangential friction coefficient
 
