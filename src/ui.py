@@ -10,7 +10,7 @@ MASS_OFFSET_COLOR = (85, 220, 215)
 
 
 class MassOffsetSlider:
-    """Adjust a ball's center-of-mass displacement in pixels."""
+    """Adjust a ball's center-of-mass displacement relative to its radius."""
 
     def __init__(self, ball: Ball, label: str, bounds: pygame.Rect) -> None:
         self.ball = ball
@@ -26,8 +26,9 @@ class MassOffsetSlider:
     def draw(self, screen: pygame.Surface, font: pygame.font.Font) -> None:
         pygame.draw.rect(screen, (19, 26, 27), self.bounds, border_radius=8)
         pygame.draw.rect(screen, (100, 112, 113), self.bounds, width=1, border_radius=8)
+        radius_fraction = self.ball.mass_offset / self.ball.radius
         label = font.render(
-            f"{self.label} COM offset  {self.ball.mass_offset:.2f} px",
+            f"{self.label} COM offset  {radius_fraction:.1%} of radius",
             True,
             (245, 245, 245),
         )

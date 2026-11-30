@@ -212,7 +212,7 @@ def run() -> None:
     _respot_object_ball(object_ball, table, pockets, avoid_ball=cue_ball)
 
     balls = [cue_ball, object_ball]
-    slider_width = 250
+    slider_width = 320
     slider_height = 52
     slider_y = WINDOW_SIZE[1] - slider_height - 16
     midpoint = WINDOW_SIZE[0] // 2
