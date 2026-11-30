@@ -212,6 +212,10 @@ def run() -> None:
     _respot_object_ball(object_ball, table, pockets, avoid_ball=cue_ball)
 
     balls = [cue_ball, object_ball]
+    reposition_controls = (
+        (cue_ball, object_ball, (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN)),
+        (object_ball, cue_ball, (pygame.K_a, pygame.K_d, pygame.K_w, pygame.K_s)),
+    )
     slider_width = 320
     slider_height = 52
     slider_y = WINDOW_SIZE[1] - slider_height - 16
@@ -269,11 +273,13 @@ def run() -> None:
         total_time += dt
 
         # ---------------- Events ----------------
+        pressed_keys = set()
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
 
             elif event.type == pygame.KEYDOWN:
+                pressed_keys.add(event.key)
                 # Practice reset: respot both balls immediately
                 if event.key == pygame.K_n:
                     reset_cue_ball(cue_ball, table)
@@ -365,19 +371,25 @@ def run() -> None:
                     aim_current = None
 
 
-        # ---------------- Reposition balls (only when fully stopped) ----------------
-        if _all_balls_stopped(balls) and not aiming and not dragging_spin and dragged_slider is None:
+        # ---------------- Stop and reposition balls ----------------
+        if not aiming and not dragging_spin and dragged_slider is None:
             keys = pygame.key.get_pressed()
-            step = REPOSITION_SPEED * dt
+            move_keys = {
+                key
+                for _, _, directions in reposition_controls
+                for key in directions
+                if keys[key] or key in pressed_keys
+            }
+            if move_keys:
+                for ball in balls:
+                    ball.set_velocity(0.0, 0.0)
+                    ball.set_spin(0.0, 0.0, 0.0)
 
-            cue_dx = (-step if keys[pygame.K_LEFT] else 0.0) + (step if keys[pygame.K_RIGHT] else 0.0)
-            cue_dy = (-step if keys[pygame.K_UP] else 0.0) + (step if keys[pygame.K_DOWN] else 0.0)
-
-            obj_dx = (-step if keys[pygame.K_a] else 0.0) + (step if keys[pygame.K_d] else 0.0)
-            obj_dy = (-step if keys[pygame.K_w] else 0.0) + (step if keys[pygame.K_s] else 0.0)
-
-            _try_move_ball(cue_ball, cue_dx, cue_dy, table, pockets, other_ball=object_ball)
-            _try_move_ball(object_ball, obj_dx, obj_dy, table, pockets, other_ball=cue_ball)
+                step = REPOSITION_SPEED * dt
+                for ball, other_ball, (left, right, up, down) in reposition_controls:
+                    dx = step * ((right in move_keys) - (left in move_keys))
+                    dy = step * ((down in move_keys) - (up in move_keys))
+                    _try_move_ball(ball, dx, dy, table, pockets, other_ball)
 
         # ---------------- Physics ----------------
         if not _all_balls_stopped(balls):
