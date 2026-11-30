@@ -13,7 +13,6 @@ BACKGROUND_COLOR: Final[Tuple[int, int, int]] = (0, 0, 0)
 BALL_RADIUS: Final[int] = 27
 MAX_MASS_OFFSET_RATIO: Final[float] = 0.25
 
-FRICTION_COEFF: Final[float] = 0.5
 MIN_SPEED: Final[float] = 15
 
 POWER_SCALE: Final[float] = 10
@@ -26,9 +25,6 @@ POCKET_RADIUS: Final[float] = BALL_RADIUS * 1.6
 
 # Overlays that show the true hitboxes of the rails and pockets
 DEBUG_OVERLAYS = False
-
-# Shows the current coordinates of the cursor
-SHOW_CURSOR = False
 
 # Rail damping: fraction of speed lost on the normal component at each bounce
 RAIL_SPEED_LOSS: Final[float] = 0.30
