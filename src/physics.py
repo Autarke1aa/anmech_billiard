@@ -134,7 +134,7 @@ def _apply_rolling(ball: Ball, dt: float) -> None:
         if ball.mass_offset:
             # First-order rolling model: gravity exerts a torque about the
             # cloth contact. Use the centered sphere's contact inertia, 7mR²/5.
-            dx, dy = ball.mass_offset_xy
+            dx, dy, _ = ball.mass_offset_vector
             gravity_gain = GRAVITY / (1.4 * R)
             ax += gravity_gain * dx
             ay += gravity_gain * dy

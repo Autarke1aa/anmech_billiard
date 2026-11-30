@@ -11,6 +11,7 @@ TABLE_BOTTOM: Final[int] = 839
 
 BACKGROUND_COLOR: Final[Tuple[int, int, int]] = (0, 0, 0)
 BALL_RADIUS: Final[int] = 27
+MAX_MASS_OFFSET_RATIO: Final[float] = 0.25
 
 FRICTION_COEFF: Final[float] = 0.5
 MIN_SPEED: Final[float] = 15

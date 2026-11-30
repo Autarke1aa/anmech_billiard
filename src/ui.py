@@ -16,7 +16,7 @@ class MassOffsetSlider:
         self.ball = ball
         self.label = label
         self.bounds = bounds
-        self.max_offset = ball.radius / 4
+        self.max_offset = ball.radius * MAX_MASS_OFFSET_RATIO
         self.track = bounds.inflate(-28, 0)
 
     def set_from_mouse(self, x: int) -> None:
@@ -153,11 +153,17 @@ def draw_ball(
         pygame.draw.circle(screen, (140, 140, 140), (cx + dx, cy + dy), dot_r)
 
     if ball.mass_offset:
-        offset_x, offset_y = ball.mass_offset_xy
-        pygame.draw.circle(
-            screen, MASS_OFFSET_COLOR,
-            (round(ball.x + offset_x), round(ball.y + offset_y)), 3,
-        )
+        offset_x, offset_y, offset_z = ball.mass_offset_vector
+        # Use the same height scale across slider settings.
+        max_height = ball.radius * MAX_MASS_OFFSET_RATIO
+        height = max(-1.0, min(1.0, offset_z / max_height))
+        depth = (1.0 - height) / 2
+        brightness = 1.0 - 0.45 * depth
+        color = tuple(round(channel * brightness) for channel in MASS_OFFSET_COLOR)
+        center = (round(ball.x + offset_x), round(ball.y + offset_y))
+        outline = (25, 25, 25) if sum(base) >= 384 else (215, 215, 215)
+        pygame.draw.circle(screen, outline, center, 4)
+        pygame.draw.circle(screen, color, center, 3)
 
 
 def draw_aim_line(

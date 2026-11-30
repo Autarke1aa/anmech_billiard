@@ -63,13 +63,13 @@ class Ball:
     mass_offset: float = 0.0  # distance from the geometric center [px]
 
     @property
-    def mass_offset_xy(self) -> Tuple[float, float]:
-        """Project the offset onto the table as the ball rotates."""
+    def mass_offset_vector(self) -> Tuple[float, float, float]:
+        """Return the world-space offset, with positive z away from the table."""
         direction_length = hypot(self.marker_x, self.marker_y, self.marker_z)
         if direction_length == 0.0:
-            return 0.0, 0.0
+            return 0.0, 0.0, 0.0
         scale = self.mass_offset / direction_length
-        return scale * self.marker_x, scale * self.marker_y
+        return scale * self.marker_x, scale * self.marker_y, scale * self.marker_z
 
     @property
     def position(self) -> Tuple[float, float]:
