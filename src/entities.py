@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from math import hypot
 from typing import Tuple
 
 
@@ -33,7 +34,7 @@ class Table:
 
 @dataclass
 class Ball:
-    """Cue ball state (position, linear velocity, and spin).
+    """Ball state (geometric center, linear velocity, and spin).
 
     We keep a minimal rigid-sphere spin model:
       - wx, wy: in-plane angular velocity components (top/back spin relative to motion)
@@ -55,11 +56,20 @@ class Ball:
 
     # Base RGB for rendering (cue ball is bright; object balls may override)
     color: Tuple[int, int, int] = (245, 245, 245)
-    # A small surface marker (unit vector) for visualizing spin.
-    # Only used for rendering; physics does not depend on it.
+    # A body-fixed unit direction used for the spin marker and mass offset.
     marker_x: float = 0.0
     marker_y: float = -0.55
     marker_z: float = 0.83
+    mass_offset: float = 0.0  # distance from the geometric center [px]
+
+    @property
+    def mass_offset_xy(self) -> Tuple[float, float]:
+        """Project the offset onto the table as the ball rotates."""
+        direction_length = hypot(self.marker_x, self.marker_y, self.marker_z)
+        if direction_length == 0.0:
+            return 0.0, 0.0
+        scale = self.mass_offset / direction_length
+        return scale * self.marker_x, scale * self.marker_y
 
     @property
     def position(self) -> Tuple[float, float]:

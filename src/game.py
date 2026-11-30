@@ -34,6 +34,7 @@ from constants import (
     REPOSITION_SPEED,
 )
 from ui import (
+    MassOffsetSlider,
     draw_aim_line,
     draw_ball,
     draw_calibration_points,
@@ -211,6 +212,21 @@ def run() -> None:
     _respot_object_ball(object_ball, table, pockets, avoid_ball=cue_ball)
 
     balls = [cue_ball, object_ball]
+    slider_width = 250
+    slider_height = 52
+    slider_y = WINDOW_SIZE[1] - slider_height - 16
+    midpoint = WINDOW_SIZE[0] // 2
+    mass_sliders = (
+        MassOffsetSlider(
+            cue_ball, "Cue ball",
+            pygame.Rect(midpoint - slider_width - 8, slider_y, slider_width, slider_height),
+        ),
+        MassOffsetSlider(
+            object_ball, "Object ball",
+            pygame.Rect(midpoint + 8, slider_y, slider_width, slider_height),
+        ),
+    )
+    dragged_slider: Optional[MassOffsetSlider] = None
 
     rail_segments: List[RailSegment] = [
         # MIDDLE POCKETS
@@ -267,6 +283,7 @@ def run() -> None:
                     aim_start = None
                     aim_current = None
                     dragging_spin = False
+                    dragged_slider = None
                     spin_offset = (0.0, 0.0)
 
                     last_potted_time = total_time
@@ -282,6 +299,14 @@ def run() -> None:
                     continue
 
                 if event.button == 1:
+                    dragged_slider = next(
+                        (slider for slider in mass_sliders if slider.bounds.collidepoint(event.pos)),
+                        None,
+                    )
+                    if dragged_slider is not None:
+                        dragged_slider.set_from_mouse(event.pos[0])
+                        continue
+
                     # Spin widget grab has priority
                     if spin_widget_hit_test(event.pos):
                         dragging_spin = True
@@ -295,13 +320,20 @@ def run() -> None:
                         aim_current = event.pos
 
             elif event.type == pygame.MOUSEMOTION:
-                if dragging_spin:
+                if dragged_slider is not None:
+                    dragged_slider.set_from_mouse(event.pos[0])
+                elif dragging_spin:
                     spin_offset = spin_offset_from_mouse(event.pos)
                 elif aiming:
                     aim_current = event.pos
 
             elif event.type == pygame.MOUSEBUTTONUP:
                 if event.button == 1:
+                    if dragged_slider is not None:
+                        dragged_slider.set_from_mouse(event.pos[0])
+                        dragged_slider = None
+                        continue
+
                     if dragging_spin:
                         dragging_spin = False
                         continue
@@ -334,7 +366,7 @@ def run() -> None:
 
 
         # ---------------- Reposition balls (only when fully stopped) ----------------
-        if _all_balls_stopped(balls) and not aiming and not dragging_spin:
+        if _all_balls_stopped(balls) and not aiming and not dragging_spin and dragged_slider is None:
             keys = pygame.key.get_pressed()
             step = REPOSITION_SPEED * dt
 
@@ -395,6 +427,8 @@ def run() -> None:
             draw_power_bar(screen, min(1.0, dist / MAX_DRAG_DIST), font)
 
         draw_spin_widget(screen, spin_offset, font)
+        for slider in mass_sliders:
+            slider.draw(screen, coord_font)
 
         if last_potted_time is not None and last_potted_text is not None:
             if total_time - last_potted_time < POT_MESSAGE_DURATION:

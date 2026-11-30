@@ -124,38 +124,37 @@ def _apply_rolling(ball: Ball, dt: float) -> None:
         return
     vx, vy = ball.vx, ball.vy
     v = math.hypot(vx, vy)
-    if v < MIN_SPEED:
-        ball.vx = 0.0
-        ball.vy = 0.0
-        # damp spin to zero to allow aiming
-        if abs(ball.wx) < MIN_SPIN: ball.wx = 0.0
-        if abs(ball.wy) < MIN_SPIN: ball.wy = 0.0
-        if abs(ball.wz) < MIN_SPIN: ball.wz = 0.0
-        return
-
-    # Constant-magnitude rolling resistance opposite to v
-    ax = -MU_R_ROLL * GRAVITY * (vx / v)
-    ay = -MU_R_ROLL * GRAVITY * (vy / v)
-
-    ball.vx += ax * dt
-    ball.vy += ay * dt
-
-    # Maintain rolling constraint v_x = R ω_y, v_y = -R ω_x
     R = float(ball.radius)
-    ball.wx = -ball.vy / R
-    ball.wy = ball.vx / R
+
+    if v >= MIN_SPEED:
+        # Constant-magnitude rolling resistance opposite to v
+        ax = -MU_R_ROLL * GRAVITY * (vx / v)
+        ay = -MU_R_ROLL * GRAVITY * (vy / v)
+
+        if ball.mass_offset:
+            # First-order rolling model: gravity exerts a torque about the
+            # cloth contact. Use the centered sphere's contact inertia, 7mR²/5.
+            dx, dy = ball.mass_offset_xy
+            gravity_gain = GRAVITY / (1.4 * R)
+            ax += gravity_gain * dx
+            ay += gravity_gain * dy
+
+        ball.vx += ax * dt
+        ball.vy += ay * dt
 
     # Side spin decays slowly on cloth (phenomenological)
     ball.wz *= math.exp(-0.8 * dt)
 
-    _update_marker(ball, dt)
-
     # Snap to rest if very small
     if math.hypot(ball.vx, ball.vy) < MIN_SPEED:
-        ball.vx = 0.0
-        ball.vy = 0.0
+        ball.vx = ball.vy = 0.0
         if abs(ball.wz) < MIN_SPIN:
             ball.wz = 0.0
+
+    # Maintain rolling constraint v_x = R ω_y, v_y = -R ω_x
+    ball.wx = -ball.vy / R
+    ball.wy = ball.vx / R
+    _update_marker(ball, dt)
 
 
 # ----------------------- Rail / jaw collisions -----------------------

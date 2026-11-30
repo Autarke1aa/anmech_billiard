@@ -6,6 +6,40 @@ from entities import *
 from constants import *
 from physics import *
 
+MASS_OFFSET_COLOR = (85, 220, 215)
+
+
+class MassOffsetSlider:
+    """Adjust a ball's center-of-mass displacement in pixels."""
+
+    def __init__(self, ball: Ball, label: str, bounds: pygame.Rect) -> None:
+        self.ball = ball
+        self.label = label
+        self.bounds = bounds
+        self.max_offset = ball.radius / 4
+        self.track = bounds.inflate(-28, 0)
+
+    def set_from_mouse(self, x: int) -> None:
+        fraction = (x - self.track.left) / self.track.width
+        self.ball.mass_offset = self.max_offset * max(0.0, min(1.0, fraction))
+
+    def draw(self, screen: pygame.Surface, font: pygame.font.Font) -> None:
+        pygame.draw.rect(screen, (19, 26, 27), self.bounds, border_radius=8)
+        pygame.draw.rect(screen, (100, 112, 113), self.bounds, width=1, border_radius=8)
+        label = font.render(
+            f"{self.label} COM offset  {self.ball.mass_offset:.2f} px",
+            True,
+            (245, 245, 245),
+        )
+        screen.blit(label, (self.track.left, self.bounds.top + 8))
+
+        y = self.bounds.bottom - 14
+        left, right = self.track.left, self.track.right
+        thumb = round(left + self.track.width * self.ball.mass_offset / self.max_offset)
+        pygame.draw.line(screen, (100, 112, 113), (left, y), (right, y), 4)
+        pygame.draw.line(screen, MASS_OFFSET_COLOR, (left, y), (thumb, y), 4)
+        pygame.draw.circle(screen, MASS_OFFSET_COLOR, (thumb, y), 7)
+
 
 def draw_table(screen: pygame.Surface, table_image: pygame.Surface) -> None:
     screen.fill(BACKGROUND_COLOR)
@@ -116,6 +150,13 @@ def draw_ball(
         # Draw a faint "back" marker so the user can still read spin direction.
         dot_r = max(2, int(R * 0.08))
         pygame.draw.circle(screen, (140, 140, 140), (cx + dx, cy + dy), dot_r)
+
+    if ball.mass_offset:
+        offset_x, offset_y = ball.mass_offset_xy
+        pygame.draw.circle(
+            screen, MASS_OFFSET_COLOR,
+            (round(ball.x + offset_x), round(ball.y + offset_y)), 3,
+        )
 
 
 def draw_aim_line(
