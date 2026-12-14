@@ -108,7 +108,7 @@ def draw_ball(
 
     Using a plain cue-ball sprite makes spin invisible. Here we draw a
     simple shaded circle and project a small surface-marker dot that
-    moves according to the ball's angular velocity (see physics._update_marker).
+    moves according to the ball's angular velocity.
     """
 
     cx, cy = int(ball.x), int(ball.y)

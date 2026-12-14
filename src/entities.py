@@ -88,6 +88,15 @@ class Ball:
         self.wy = wy
         self.wz = wz
 
+    def reset_motion(self) -> None:
+        """Stop the ball and put any ballast directly below its center."""
+        self.set_velocity(0.0, 0.0)
+        self.set_spin(0.0, 0.0, 0.0)
+        if self.mass_offset:
+            self.marker_x, self.marker_y, self.marker_z = 0.0, 0.0, -1.0
+        else:
+            self.marker_x, self.marker_y, self.marker_z = 0.0, -0.55, 0.83
+
 
 @dataclass
 class Pocket:

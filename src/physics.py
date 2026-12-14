@@ -1,11 +1,12 @@
 import math
+from dataclasses import dataclass
 from typing import List, Tuple
 
+from pygame.math import Vector3
+
 from constants import (
-    BALL_RADIUS,
     BALL_RESTITUTION,
     GRAVITY,
-    MIN_SPEED,
     MIN_SPIN,
     MIN_SLIP,
     MU_K_SLIDE,
@@ -18,190 +19,178 @@ from constants import (
 from entities import Ball, Pocket, RailSegment, Table
 
 
-# ----------------------- Core kinematics -----------------------
+_UP = Vector3(0, 0, 1)
+_X = Vector3(1, 0, 0)
+_Y = Vector3(0, 1, 0)
+
+
+@dataclass(frozen=True)
+class _MassProperties:
+    """Unit mass: a uniform sphere and a point ballast at half the radius."""
+
+    axis: Vector3
+    offset: Vector3
+    cloth_arm: Vector3
+    axial_inertia: float
+    transverse_inertia: float
+
+    @classmethod
+    def from_ball(cls, ball: Ball) -> "_MassProperties":
+        axis = Vector3(ball.marker_x, ball.marker_y, ball.marker_z).normalize()
+        ballast_radius = ball.radius / 2
+        ballast_fraction = ball.mass_offset / ballast_radius
+        axial = 0.4 * (1 - ballast_fraction) * ball.radius**2
+        transverse = axial + ballast_fraction * (1 - ballast_fraction) * ballast_radius**2
+        offset = ball.mass_offset * axis
+        return cls(axis, offset, -ball.radius * _UP - offset, axial, transverse)
+
+    def angular_momentum(self, omega: Vector3) -> Vector3:
+        axial = self.axis * self.axis.dot(omega)
+        return self.axial_inertia * axial + self.transverse_inertia * (omega - axial)
+
+    def angular_velocity(self, momentum: Vector3) -> Vector3:
+        axial = self.axis * self.axis.dot(momentum)
+        return axial / self.axial_inertia + (momentum - axial) / self.transverse_inertia
+
+    def cloth_response(self, impulse: Vector3) -> Vector3:
+        """Change in cloth contact velocity per impulse, with unit mass."""
+        spin = self.angular_velocity(self.cloth_arm.cross(impulse))
+        return impulse + spin.cross(self.cloth_arm)
+
+    def planar_impact(self, arm: Vector3, impulse: Vector3) -> Tuple[Vector3, Vector3]:
+        """Velocity changes at C and in spin, including vertical table support."""
+        spin = self.angular_velocity(arm.cross(impulse))
+        center = impulse - spin.cross(self.offset)
+        support = -center.z / self.cloth_response(_UP).z
+        spin += self.angular_velocity(self.cloth_arm.cross(support * _UP))
+        return impulse + support * _UP - spin.cross(self.offset), spin
+
 
 def update_position(ball: Ball, dt: float) -> None:
-    """Advance position using current linear velocity."""
+    """Advance the geometric center using its current velocity."""
     ball.x += ball.vx * dt
     ball.y += ball.vy * dt
 
 
-def _update_marker(ball: Ball, dt: float) -> None:
-    """Rotate a unit marker vector using d m / dt = ω × m."""
-    mx, my, mz = ball.marker_x, ball.marker_y, ball.marker_z
-    wx, wy, wz = ball.wx, ball.wy, ball.wz
+def _cloth_impulse(body: _MassProperties, free_contact: Vector3) -> Vector3:
+    """Project predicted contact velocity with a Coulomb-limited impulse."""
+    x = body.cloth_response(_X)
+    y = body.cloth_response(_Y)
+    z = body.cloth_response(_UP)
 
-    # ω × m
-    dmx = wy * mz - wz * my
-    dmy = wz * mx - wx * mz
-    dmz = wx * my - wy * mx
+    # Eliminate the normal impulse first, since the table fixes the height of C.
+    normal_only = -free_contact.z / z.z
+    slip = free_contact + normal_only * z
+    xx = x.x - z.x * x.z / z.z
+    xy = y.x - z.x * y.z / z.z
+    yy = y.y - z.y * y.z / z.z
+    det = xx * yy - xy * xy
+    jx = (xy * slip.y - yy * slip.x) / det
+    jy = (xy * slip.x - xx * slip.y) / det
+    jz = normal_only - (x.z * jx + y.z * jy) / z.z
+    if math.hypot(jx, jy) <= MU_K_SLIDE * max(0.0, jz):
+        return Vector3(jx, jy, jz)
 
-    mx += dmx * dt
-    my += dmy * dt
-    mz += dmz * dt
+    # An enforced downward reaction keeps C in the plane but supplies no grip.
+    if normal_only <= 0.0:
+        return normal_only * _UP
 
-    # renormalize gently
-    n = math.sqrt(mx * mx + my * my + mz * mz)
-    if n > 0:
-        mx /= n
-        my /= n
-        mz /= n
-
-    ball.marker_x, ball.marker_y, ball.marker_z = mx, my, mz
-
-
-# ----------------------- Cloth dynamics (document-based) -----------------------
-
-def _v_slip(ball: Ball) -> Tuple[float, float]:
-    """Slip velocity at the cloth contact point (xy-plane)."""
-    R = float(ball.radius)
-    # v_slip = (v_x - R*ω_y, v_y + R*ω_x)
-    return (ball.vx - R * ball.wy, ball.vy + R * ball.wx)
+    tangent = Vector3(slip.x, slip.y, 0).normalize()
+    impulse_direction = _UP - MU_K_SLIDE * tangent
+    normal = -free_contact.z / body.cloth_response(impulse_direction).z
+    return normal * impulse_direction
 
 
 def apply_friction(ball: Ball, mu_unused: float, dt: float, min_speed: float) -> None:
-    """Apply cloth interaction: sliding → rolling transition + rolling resistance.
-
-    Signature kept for compatibility with existing game loop, but parameters
-    mu_unused/min_speed are ignored in favour of constants matching the
-    document-based model.
-    """
+    """Advance the supported rigid body's velocity and orientation over one step."""
     if dt <= 0.0:
         return
 
-    m = 1.0  # mass cancels out in the slip dynamics; keep m=1 in pixel units
-    R = float(ball.radius)
-    I = 0.4 * m * R * R  # I = 2/5 m R^2
+    body = _MassProperties.from_ball(ball)
+    velocity = Vector3(ball.vx, ball.vy, 0.0)
+    omega = Vector3(ball.wx, ball.wy, ball.wz)
+    momentum = body.angular_momentum(omega)
+    mass_velocity = velocity + omega.cross(body.offset)
+    contact = mass_velocity + omega.cross(body.cloth_arm)
+    rolling = contact.length_squared() <= MIN_SLIP**2
+    resistance = 1.4 * MU_R_ROLL
+    drag = Vector3()
+    torque = Vector3()
+    if rolling:
+        # A horizontal force at C gives the original centered rolling deceleration.
+        speed = velocity.length()
+        if speed:
+            drag = -min(resistance * GRAVITY / speed, 1.4 / dt) * velocity
+        torque = -body.offset.cross(drag) - 0.8 * body.axial_inertia * omega.z * _UP
 
-    vx, vy = ball.vx, ball.vy
-    speed = math.hypot(vx, vy)
+    acceleration = drag - GRAVITY * _UP
+    alpha = body.angular_velocity(torque - omega.cross(momentum))
+    contact_acceleration = (
+        acceleration + alpha.cross(body.cloth_arm) - omega.cross(omega.cross(body.offset))
+    )
+    impulse = _cloth_impulse(body, contact + dt * contact_acceleration)
 
-    # --- Sliding phase (Coulomb kinetic friction) ---
-    sx, sy = _v_slip(ball)
-    slip = math.hypot(sx, sy)
+    mass_velocity += dt * acceleration + impulse
+    momentum += dt * torque + body.cloth_arm.cross(impulse)
+    # Use the midpoint angular velocity to turn the ballast axis, then recover
+    # angular velocity from momentum with the inertia at the new orientation.
+    turn = (omega + body.angular_velocity(momentum)) * (0.5 * dt)
+    angle = turn.length()
+    if angle > 1e-12:
+        ball.marker_x, ball.marker_y, ball.marker_z = body.axis.rotate_rad(angle, turn / angle)
+        body = _MassProperties.from_ball(ball)
+    omega = body.angular_velocity(momentum)
+    velocity = mass_velocity - omega.cross(body.offset)
 
-    if slip > MIN_SLIP:
-        # From the document: |d/dt v_slip| = (7/2) μ_k g
-        slip_drop = 3.5 * MU_K_SLIDE * GRAVITY * dt  # (7/2)=3.5
-        if slip_drop >= slip:
-            # Use an effective dt that kills slip exactly, then continue with rolling
-            dt_eff = slip / (3.5 * MU_K_SLIDE * GRAVITY)
-        else:
-            dt_eff = dt
+    # At low speed, allow rolling resistance to hold a settled ballast in place.
+    holding_offset = resistance * ball.radius
+    can_rest = math.hypot(body.offset.x, body.offset.y) <= holding_offset
+    stop_speed = MIN_SLIP if ball.mass_offset else min_speed
+    if rolling and can_rest and math.hypot(velocity.x, velocity.y) < stop_speed:
+        velocity.x = velocity.y = omega.x = omega.y = 0.0
+        if abs(omega.z) < MIN_SPIN:
+            omega.z = 0.0
 
-        # Direction opposite to slip
-        ux = sx / slip
-        uy = sy / slip
+    ball.set_velocity(velocity.x, velocity.y)
+    ball.set_spin(*omega)
 
-        # Friction force: F = -μ_k m g * u_slip
-        Fx = -MU_K_SLIDE * m * GRAVITY * ux
-        Fy = -MU_K_SLIDE * m * GRAVITY * uy
-
-        # Linear update: dv = F/m * dt_eff
-        ball.vx += (Fx / m) * dt_eff
-        ball.vy += (Fy / m) * dt_eff
-
-        # Angular update: dω = (r×F)/I * dt_eff, r = -R zhat
-        # τ = (R*Fy, -R*Fx, 0)
-        ball.wx += (R * Fy / I) * dt_eff
-        ball.wy += (-R * Fx / I) * dt_eff
-
-        _update_marker(ball, dt_eff)
-
-        # If we consumed only part of dt, continue with rolling for the remainder
-        dt_rem = dt - dt_eff
-        if dt_rem > 1e-9:
-            _apply_rolling(ball, dt_rem)
-        return
-
-    # --- Rolling phase (slip ~ 0) ---
-    _apply_rolling(ball, dt)
-
-
-def _apply_rolling(ball: Ball, dt: float) -> None:
-    """Apply rolling resistance and keep rolling constraint."""
-    if dt <= 0.0:
-        return
-    vx, vy = ball.vx, ball.vy
-    v = math.hypot(vx, vy)
-    R = float(ball.radius)
-
-    if v >= MIN_SPEED:
-        # Constant-magnitude rolling resistance opposite to v
-        ax = -MU_R_ROLL * GRAVITY * (vx / v)
-        ay = -MU_R_ROLL * GRAVITY * (vy / v)
-
-        if ball.mass_offset:
-            # First-order rolling model: gravity exerts a torque about the
-            # cloth contact. Use the centered sphere's contact inertia, 7mR²/5.
-            dx, dy, _ = ball.mass_offset_vector
-            gravity_gain = GRAVITY / (1.4 * R)
-            ax += gravity_gain * dx
-            ay += gravity_gain * dy
-
-        ball.vx += ax * dt
-        ball.vy += ay * dt
-
-    # Side spin decays slowly on cloth (phenomenological)
-    ball.wz *= math.exp(-0.8 * dt)
-
-    # Snap to rest if very small
-    if math.hypot(ball.vx, ball.vy) < MIN_SPEED:
-        ball.vx = ball.vy = 0.0
-        if abs(ball.wz) < MIN_SPIN:
-            ball.wz = 0.0
-
-    # Maintain rolling constraint v_x = R ω_y, v_y = -R ω_x
-    ball.wx = -ball.vy / R
-    ball.wy = ball.vx / R
-    _update_marker(ball, dt)
-
-
-# ----------------------- Rail / jaw collisions -----------------------
 
 def _apply_rail_impulse(ball: Ball, nx: float, ny: float) -> None:
-    """Impulse model: restitution in normal + Coulomb friction in tangent, coupled to wz."""
-    m = 1.0
-    R = float(ball.radius)
-    I = 0.4 * m * R * R
-
-    # Unit normal and tangent
-    n_len = math.hypot(nx, ny)
-    if n_len == 0.0:
+    """Resolve normal restitution and tangential grip at a cushion."""
+    normal = Vector3(nx, ny, 0.0)
+    if not normal.length_squared():
         return
-    nx /= n_len
-    ny /= n_len
-    tx, ty = -ny, nx
-
-    # Decompose velocity
-    vn = ball.vx * nx + ball.vy * ny
-    vt = ball.vx * tx + ball.vy * ty
-
-    # Relative tangential speed at contact (only wz contributes for wall/segment)
-    vrel_t = vt - ball.wz * R
-
-    # Normal impulse (bounce)
+    normal = normal.normalize()
+    tangent = _UP.cross(normal)
+    body = _MassProperties.from_ball(ball)
+    radial = -ball.radius * normal
+    arm = radial - body.offset
+    omega = Vector3(ball.wx, ball.wy, ball.wz)
+    contact = Vector3(ball.vx, ball.vy, 0.0) + omega.cross(radial)
+    vn = contact.dot(normal)
     if vn >= 0.0:
-        return  # separating
-    Jn = -(1.0 + RAIL_RESTITUTION) * m * vn  # positive
+        return
 
-    # Desired tangential impulse to stop slip at contact:
-    # Effective mass along t: 1/m_eff = 1/m + R^2/I = 1 + 2.5 = 3.5 => m_eff = 2/7
-    m_eff = 2.0 / 7.0 * m
-    Jt_star = -m_eff * vrel_t
+    dv_n, dw_n = body.planar_impact(arm, normal)
+    dv_t, dw_t = body.planar_impact(arm, tangent)
+    response_n = dv_n + dw_n.cross(radial)
+    response_t = dv_t + dw_t.cross(radial)
+    kn = response_n.dot(normal)
+    knt = response_t.dot(normal)
+    kt = response_t.dot(tangent)
+    target_n = -(1 + RAIL_RESTITUTION) * vn
+    target_t = -contact.dot(tangent)
+    det = kn * kt - knt * knt
+    jn = (kt * target_n - knt * target_t) / det
+    jt = (kn * target_t - knt * target_n) / det
+    if abs(jt) > MU_RAIL * jn:
+        ratio = math.copysign(MU_RAIL, jt)
+        jn = target_n / (kn + ratio * knt)
+        jt = ratio * jn
 
-    # Coulomb limit
-    Jt_max = MU_RAIL * abs(Jn)
-    Jt = max(-Jt_max, min(Jt_max, Jt_star))
-
-    # Apply impulses
-    ball.vx += (Jn * nx + Jt * tx) / m
-    ball.vy += (Jn * ny + Jt * ty) / m
-
-    # Spin update (about z): Δwz = -R*Jt/I
-    ball.wz += (-R * Jt / I)
-
-    _update_marker(ball, 0.0)
+    dv = jn * dv_n + jt * dv_t
+    ball.set_velocity(ball.vx + dv.x, ball.vy + dv.y)
+    ball.set_spin(*(omega + jn * dw_n + jt * dw_t))
 
 
 def handle_wall_collision(ball: Ball, table: Table) -> None:
@@ -266,65 +255,39 @@ def handle_segment_collisions(ball: Ball, segments: List[RailSegment]) -> None:
 
 
 def handle_ball_ball_collisions(balls: List[Ball], restitution: float = BALL_RESTITUTION) -> None:
-    """Resolve pairwise ball-ball collisions (equal-mass spheres in 2D).
-
-    This is a pragmatic, stable impulse model:
-      - positional separation to remove overlap
-      - normal impulse with coefficient of restitution
-    Spin-transfer during impact is intentionally omitted (the cloth model already
-    visualizes spin via the marker; full tangential impulse is more involved).
-    """
-    n = len(balls)
-    if n < 2:
-        return
-
-    for i in range(n):
-        for j in range(i + 1, n):
-            a = balls[i]
-            b = balls[j]
-
-            dx = b.x - a.x
-            dy = b.y - a.y
-            dist = math.hypot(dx, dy)
-            min_dist = float(a.radius + b.radius)
-
-            if dist <= 1e-9:
-                # Prevent division-by-zero; choose an arbitrary but consistent normal.
-                nx, ny = 1.0, 0.0
-                dist = min_dist
-            else:
-                nx, ny = dx / dist, dy / dist
-
-            # Collision occurs when spheres overlap or touch.
-            if dist > min_dist:
+    """Apply a normal impulse at the two spherical surfaces."""
+    for i, a in enumerate(balls):
+        for b in balls[i + 1:]:
+            delta = Vector3(b.x - a.x, b.y - a.y, 0.0)
+            distance = delta.length()
+            contact_distance = a.radius + b.radius
+            if distance > contact_distance:
                 continue
 
-            # --- Positional correction (split overlap) ---
-            overlap = (min_dist - dist) if dist < min_dist else 0.0
-            if overlap > 0.0:
-                a.x -= nx * (overlap * 0.5)
-                a.y -= ny * (overlap * 0.5)
-                b.x += nx * (overlap * 0.5)
-                b.y += ny * (overlap * 0.5)
+            normal = delta / distance if distance > 1e-9 else _X
+            correction = 0.5 * (contact_distance - distance) * normal
+            a.x -= correction.x
+            a.y -= correction.y
+            b.x += correction.x
+            b.y += correction.y
 
-            # --- Velocity impulse along normal ---
-            rvx = b.vx - a.vx
-            rvy = b.vy - a.vy
-            vn = rvx * nx + rvy * ny
-
-            # If balls are already separating, do not apply an impulse.
-            if vn >= 0.0:
+            # Spin about C gives no normal velocity at a spherical surface.
+            approaching = (b.vx - a.vx) * normal.x + (b.vy - a.vy) * normal.y
+            if approaching >= 0.0:
                 continue
 
-            # Equal masses m=1 => denom = 2
-            j_imp = -(1.0 + restitution) * vn / 2.0
-            ix = j_imp * nx
-            iy = j_imp * ny
+            body_a = _MassProperties.from_ball(a)
+            body_b = _MassProperties.from_ball(b)
+            radial_a, radial_b = a.radius * normal, -b.radius * normal
+            dv_a, dw_a = body_a.planar_impact(radial_a - body_a.offset, -normal)
+            dv_b, dw_b = body_b.planar_impact(radial_b - body_b.offset, normal)
+            response = (dv_b - dv_a).dot(normal)
+            impulse = -(1 + restitution) * approaching / response
+            a.set_velocity(a.vx + impulse * dv_a.x, a.vy + impulse * dv_a.y)
+            b.set_velocity(b.vx + impulse * dv_b.x, b.vy + impulse * dv_b.y)
+            a.set_spin(*(Vector3(a.wx, a.wy, a.wz) + impulse * dw_a))
+            b.set_spin(*(Vector3(b.wx, b.wy, b.wz) + impulse * dw_b))
 
-            a.vx -= ix
-            a.vy -= iy
-            b.vx += ix
-            b.vy += iy
 
 # ----------------------- Pockets / helpers -----------------------
 
@@ -352,11 +315,4 @@ def is_ball_potted(ball: Ball, pockets: List[Pocket]) -> bool:
 def reset_cue_ball(ball: Ball, table: Table) -> None:
     ball.x = table.center_x
     ball.y = table.center_y
-    ball.vx = 0.0
-    ball.vy = 0.0
-    ball.wx = 0.0
-    ball.wy = 0.0
-    ball.wz = 0.0
-    ball.marker_x = 0.0
-    ball.marker_y = -0.55
-    ball.marker_z = 0.83
+    ball.reset_motion()

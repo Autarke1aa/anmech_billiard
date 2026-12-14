@@ -17,6 +17,7 @@ MIN_SPEED: Final[float] = 15
 
 POWER_SCALE: Final[float] = 10
 FPS: Final[int] = 60
+MAX_PHYSICS_STEP: Final[float] = 1 / 240  # s
 
 TABLE_IMAGE_PATH: Final[str] = "assets/pool_table.png"
 CUEBALL_IMAGE_PATH: Final[str] = "assets/blood_cueball.png"

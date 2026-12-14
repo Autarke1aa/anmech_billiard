@@ -21,6 +21,7 @@ from constants import (
     DEBUG_OVERLAYS,
     FPS,
     MAX_DRAG_DIST,
+    MAX_PHYSICS_STEP,
     MIN_SPEED,
     POCKET_RADIUS,
     POWER_SCALE,
@@ -103,18 +104,6 @@ def _all_balls_stopped(balls: List[Ball]) -> bool:
     return all(_is_ball_stopped(b) for b in balls)
 
 
-def _reset_ball_motion(ball: Ball) -> None:
-    ball.vx = 0.0
-    ball.vy = 0.0
-    ball.wx = 0.0
-    ball.wy = 0.0
-    ball.wz = 0.0
-    # Reset marker to a visible "front" point (matches reset_cue_ball)
-    ball.marker_x = 0.0
-    ball.marker_y = -0.55
-    ball.marker_z = 0.83
-
-
 def _clamp_ball_to_table(ball: Ball, table: Table) -> None:
     R = float(ball.radius)
     ball.x = max(table.left + R, min(table.right - R, ball.x))
@@ -149,7 +138,7 @@ def _try_move_ball(
             ball.x, ball.y = old_x, old_y
             return
 
-    _reset_ball_motion(ball)
+    ball.reset_motion()
 
 
 def _respot_object_ball(
@@ -182,7 +171,7 @@ def _respot_object_ball(
         if ok:
             break
 
-    _reset_ball_motion(ball)
+    ball.reset_motion()
 
 def run() -> None:
     pygame.init()
@@ -372,6 +361,7 @@ def run() -> None:
 
 
         # ---------------- Stop and reposition balls ----------------
+        move_keys = set()
         if not aiming and not dragging_spin and dragged_slider is None:
             keys = pygame.key.get_pressed()
             move_keys = {
@@ -382,8 +372,11 @@ def run() -> None:
             }
             if move_keys:
                 for ball in balls:
-                    ball.set_velocity(0.0, 0.0)
-                    ball.set_spin(0.0, 0.0, 0.0)
+                    if ball.mass_offset:
+                        ball.reset_motion()
+                    else:
+                        ball.set_velocity(0.0, 0.0)
+                        ball.set_spin(0.0, 0.0, 0.0)
 
                 step = REPOSITION_SPEED * dt
                 for ball, other_ball, (left, right, up, down) in reposition_controls:
@@ -392,30 +385,31 @@ def run() -> None:
                     _try_move_ball(ball, dx, dy, table, pockets, other_ball)
 
         # ---------------- Physics ----------------
-        if not _all_balls_stopped(balls):
-            # Integrate positions for active balls
-            for b in balls:
-                if not _is_ball_stopped(b):
-                    update_position(b, dt)
+        physics_active = any(b.mass_offset or not _is_ball_stopped(b) for b in balls)
+        if physics_active and not aiming and not move_keys:
+            substeps = max(1, math.ceil(dt / MAX_PHYSICS_STEP))
+            step_dt = dt / substeps
+            for _ in range(substeps):
+                for b in balls:
+                    update_position(b, step_dt)
 
-            # Resolve ball-ball collisions (may set previously-stopped balls in motion)
-            handle_ball_ball_collisions(balls)
+                handle_ball_ball_collisions(balls)
 
-            for b in balls:
-                if is_ball_potted(b, pockets):
-                    if b is cue_ball:
-                        reset_cue_ball(cue_ball, table)
+                for b in balls:
+                    if is_ball_potted(b, pockets):
+                        if b is cue_ball:
+                            reset_cue_ball(cue_ball, table)
+                            last_potted_text = "Cue ball potted — respotted"
+                        else:
+                            _respot_object_ball(object_ball, table, pockets, avoid_ball=cue_ball)
+                            last_potted_text = "Object ball potted — respotted"
                         last_potted_time = total_time
-                        last_potted_text = "Cue ball potted — respotted"
-                    else:
-                        _respot_object_ball(object_ball, table, pockets, avoid_ball=cue_ball)
-                        last_potted_time = total_time
-                        last_potted_text = "Object ball potted — respotted"
-                    continue
+                        continue
 
-                handle_wall_collision(b, table)
-                handle_segment_collisions(b, rail_segments)
-                apply_friction(b, 0.0, dt, MIN_SPEED)
+                    handle_wall_collision(b, table)
+                    handle_segment_collisions(b, rail_segments)
+                    if b.mass_offset or not _is_ball_stopped(b):
+                        apply_friction(b, 0.0, step_dt, MIN_SPEED)
 
         # ---------------- Draw ----------------
         draw_table(screen, table_image)
