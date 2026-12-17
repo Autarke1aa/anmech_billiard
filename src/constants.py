@@ -13,8 +13,6 @@ BACKGROUND_COLOR: Final[Tuple[int, int, int]] = (0, 0, 0)
 BALL_RADIUS: Final[int] = 27
 MAX_MASS_OFFSET_RATIO: Final[float] = 0.25
 
-MIN_SPEED: Final[float] = 15
-
 POWER_SCALE: Final[float] = 10
 FPS: Final[int] = 60
 MAX_PHYSICS_STEP: Final[float] = 1 / 240  # s
@@ -43,6 +41,7 @@ GRAVITY: Final[float] = 1500.0
 MU_K_SLIDE: Final[float] = 0.34  # kinetic (sliding) friction coefficient
 MU_RAIL: Final[float] = 0.20     # cushion tangential friction coefficient
 ROLLING_DAMPING_RATE: Final[float] = 7 / 15  # rotational damping divided by mR² [1/s]
+ROLLING_DAMPING_REFERENCE_SPEED: Final[float] = 1.0  # rad/s at the transition to viscous damping
 
 # Ball-ball restitution (phenomenological; 1.0 = perfectly elastic)
 BALL_RESTITUTION: Final[float] = 0.93
@@ -56,10 +55,7 @@ TOP_BACK_GAIN: Final[float] = 1.6
 # maps spin widget horizontal offset to side-spin (wz)
 SIDE_SPIN_GAIN: Final[float] = 2.0
 
-# Stop thresholds
-MIN_SPIN: Final[float] = 0.5  # rad/s threshold below which we zero omega
 MIN_SLIP: Final[float] = 1.0  # px/s threshold for considering slip ~ 0
-BALLAST_REST_ANGLE: Final[float] = 1.0  # degrees from the stable, downward axis
 
 # Messages
 POT_MESSAGE_DURATION: Final[float] = 1.0

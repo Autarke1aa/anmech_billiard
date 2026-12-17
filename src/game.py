@@ -22,7 +22,6 @@ from constants import (
     FPS,
     MAX_DRAG_DIST,
     MAX_PHYSICS_STEP,
-    MIN_SPEED,
     POCKET_RADIUS,
     POWER_SCALE,
     TABLE_BOTTOM,
@@ -409,7 +408,7 @@ def run() -> None:
                     handle_wall_collision(b, table)
                     handle_segment_collisions(b, rail_segments)
                     if b.mass_offset or not _is_ball_stopped(b):
-                        apply_friction(b, 0.0, step_dt, MIN_SPEED)
+                        apply_friction(b, step_dt)
 
         # ---------------- Draw ----------------
         draw_table(screen, table_image)

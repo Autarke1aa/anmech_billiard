@@ -6,14 +6,13 @@ from pygame.math import Vector3
 
 from constants import (
     BALL_RESTITUTION,
-    BALLAST_REST_ANGLE,
     GRAVITY,
-    MIN_SPIN,
     MIN_SLIP,
     MU_K_SLIDE,
     MU_RAIL,
     RAIL_RESTITUTION,
     ROLLING_DAMPING_RATE,
+    ROLLING_DAMPING_REFERENCE_SPEED,
     MIDDLE_MOUTH_LEFT_X,
     MIDDLE_MOUTH_RIGHT_X,
 )
@@ -102,7 +101,7 @@ def _cloth_impulse(body: _MassProperties, free_contact: Vector3) -> Vector3:
     return normal * impulse_direction
 
 
-def apply_friction(ball: Ball, mu_unused: float, dt: float, min_speed: float) -> None:
+def apply_friction(ball: Ball, dt: float) -> None:
     """Advance the supported rigid body's velocity and orientation over one step."""
     if dt <= 0.0:
         return
@@ -117,8 +116,29 @@ def apply_friction(ball: Ball, mu_unused: float, dt: float, min_speed: float) ->
     acceleration = -GRAVITY * _UP
     torque = Vector3()
     if rolling:
-        # A single viscous couple damps rotation about every axis (m = 1).
-        torque = -ROLLING_DAMPING_RATE * ball.radius**2 * omega
+        damping = ROLLING_DAMPING_RATE * ball.radius**2  # m = 1
+        minimum_torque = damping * ROLLING_DAMPING_REFERENCE_SPEED
+
+        # Find the impulses that would bring both v_G and angular momentum to zero.
+        stop_impulse = -mass_velocity - dt * acceleration
+        stop_couple = -momentum - body.cloth_arm.cross(stop_impulse)
+        holding_torque = body.cloth_arm.cross(acceleration).length()
+        if (
+            holding_torque <= minimum_torque
+            and stop_couple.length() <= minimum_torque * dt
+            and stop_impulse.z >= 0.0
+            and math.hypot(stop_impulse.x, stop_impulse.y) <= MU_K_SLIDE * stop_impulse.z
+        ):
+            ball.set_velocity(0.0, 0.0)
+            ball.set_spin(0.0, 0.0, 0.0)
+            return
+
+        speed = omega.length()
+        if speed > 1e-12:
+            torque = -max(damping, minimum_torque / speed) * omega
+        elif stop_couple.length_squared():
+            # At a turning point use the direction that opposes incipient motion.
+            torque = minimum_torque * (stop_couple / stop_couple.length())
 
     alpha = body.angular_velocity(torque - omega.cross(momentum))
     contact_acceleration = (
@@ -137,18 +157,6 @@ def apply_friction(ball: Ball, mu_unused: float, dt: float, min_speed: float) ->
         body = _MassProperties.from_ball(ball)
     omega = body.angular_velocity(momentum)
     velocity = mass_velocity - omega.cross(body.offset)
-
-    # A viscous couple vanishes at rest, so let an offset ball rock until
-    # the ballast is close to its stable equilibrium and spin is small.
-    can_rest = not ball.mass_offset or (
-        body.axis.z <= -math.cos(math.radians(BALLAST_REST_ANGLE))
-        and abs(omega.z) < MIN_SPIN
-    )
-    stop_speed = MIN_SLIP if ball.mass_offset else min_speed
-    if rolling and can_rest and math.hypot(velocity.x, velocity.y) < stop_speed:
-        velocity.x = velocity.y = omega.x = omega.y = 0.0
-        if abs(omega.z) < MIN_SPIN:
-            omega.z = 0.0
 
     ball.set_velocity(velocity.x, velocity.y)
     ball.set_spin(*omega)
