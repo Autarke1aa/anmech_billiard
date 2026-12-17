@@ -41,8 +41,8 @@ MIDDLE_MOUTH_RIGHT_X: Final[int] = 864
 # px/s^2 effective gravity scale for friction in pixel units
 GRAVITY: Final[float] = 1500.0
 MU_K_SLIDE: Final[float] = 0.34  # kinetic (sliding) friction coefficient
-MU_R_ROLL: Final[float] = 0.015  # rolling resistance coefficient
 MU_RAIL: Final[float] = 0.20     # cushion tangential friction coefficient
+ROLLING_DAMPING_RATE: Final[float] = 7 / 15  # rotational damping divided by mR² [1/s]
 
 # Ball-ball restitution (phenomenological; 1.0 = perfectly elastic)
 BALL_RESTITUTION: Final[float] = 0.93
@@ -59,6 +59,7 @@ SIDE_SPIN_GAIN: Final[float] = 2.0
 # Stop thresholds
 MIN_SPIN: Final[float] = 0.5  # rad/s threshold below which we zero omega
 MIN_SLIP: Final[float] = 1.0  # px/s threshold for considering slip ~ 0
+BALLAST_REST_ANGLE: Final[float] = 1.0  # degrees from the stable, downward axis
 
 # Messages
 POT_MESSAGE_DURATION: Final[float] = 1.0

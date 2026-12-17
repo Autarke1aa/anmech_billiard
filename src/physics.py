@@ -6,13 +6,14 @@ from pygame.math import Vector3
 
 from constants import (
     BALL_RESTITUTION,
+    BALLAST_REST_ANGLE,
     GRAVITY,
     MIN_SPIN,
     MIN_SLIP,
     MU_K_SLIDE,
-    MU_R_ROLL,
     MU_RAIL,
     RAIL_RESTITUTION,
+    ROLLING_DAMPING_RATE,
     MIDDLE_MOUTH_LEFT_X,
     MIDDLE_MOUTH_RIGHT_X,
 )
@@ -113,17 +114,12 @@ def apply_friction(ball: Ball, mu_unused: float, dt: float, min_speed: float) ->
     mass_velocity = velocity + omega.cross(body.offset)
     contact = mass_velocity + omega.cross(body.cloth_arm)
     rolling = contact.length_squared() <= MIN_SLIP**2
-    resistance = 1.4 * MU_R_ROLL
-    drag = Vector3()
+    acceleration = -GRAVITY * _UP
     torque = Vector3()
     if rolling:
-        # A horizontal force at C gives the original centered rolling deceleration.
-        speed = velocity.length()
-        if speed:
-            drag = -min(resistance * GRAVITY / speed, 1.4 / dt) * velocity
-        torque = -body.offset.cross(drag) - 0.8 * body.axial_inertia * omega.z * _UP
+        # A single viscous couple damps rotation about every axis (m = 1).
+        torque = -ROLLING_DAMPING_RATE * ball.radius**2 * omega
 
-    acceleration = drag - GRAVITY * _UP
     alpha = body.angular_velocity(torque - omega.cross(momentum))
     contact_acceleration = (
         acceleration + alpha.cross(body.cloth_arm) - omega.cross(omega.cross(body.offset))
@@ -142,9 +138,12 @@ def apply_friction(ball: Ball, mu_unused: float, dt: float, min_speed: float) ->
     omega = body.angular_velocity(momentum)
     velocity = mass_velocity - omega.cross(body.offset)
 
-    # At low speed, allow rolling resistance to hold a settled ballast in place.
-    holding_offset = resistance * ball.radius
-    can_rest = math.hypot(body.offset.x, body.offset.y) <= holding_offset
+    # A viscous couple vanishes at rest, so let an offset ball rock until
+    # the ballast is close to its stable equilibrium and spin is small.
+    can_rest = not ball.mass_offset or (
+        body.axis.z <= -math.cos(math.radians(BALLAST_REST_ANGLE))
+        and abs(omega.z) < MIN_SPIN
+    )
     stop_speed = MIN_SLIP if ball.mass_offset else min_speed
     if rolling and can_rest and math.hypot(velocity.x, velocity.y) < stop_speed:
         velocity.x = velocity.y = omega.x = omega.y = 0.0
