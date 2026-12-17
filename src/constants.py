@@ -40,7 +40,7 @@ MIDDLE_MOUTH_RIGHT_X: Final[int] = 864
 GRAVITY: Final[float] = 1500.0
 MU_K_SLIDE: Final[float] = 0.34  # kinetic (sliding) friction coefficient
 MU_RAIL: Final[float] = 0.20     # cushion tangential friction coefficient
-ROLLING_DAMPING_RATE: Final[float] = 7 / 15  # rotational damping divided by mR² [1/s]
+ROLLING_DAMPING_COEFFICIENT: Final[float] = 340.2  # [mass units · px²/s]
 ROLLING_DAMPING_REFERENCE_SPEED: Final[float] = 1.0  # rad/s at the transition to viscous damping
 
 # Ball-ball restitution (phenomenological; 1.0 = perfectly elastic)

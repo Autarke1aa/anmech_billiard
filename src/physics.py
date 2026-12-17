@@ -11,7 +11,7 @@ from constants import (
     MU_K_SLIDE,
     MU_RAIL,
     RAIL_RESTITUTION,
-    ROLLING_DAMPING_RATE,
+    ROLLING_DAMPING_COEFFICIENT,
     ROLLING_DAMPING_REFERENCE_SPEED,
     MIDDLE_MOUTH_LEFT_X,
     MIDDLE_MOUTH_RIGHT_X,
@@ -116,7 +116,7 @@ def apply_friction(ball: Ball, dt: float) -> None:
     acceleration = -GRAVITY * _UP
     torque = Vector3()
     if rolling:
-        damping = ROLLING_DAMPING_RATE * ball.radius**2  # m = 1
+        damping = ROLLING_DAMPING_COEFFICIENT
         minimum_torque = damping * ROLLING_DAMPING_REFERENCE_SPEED
 
         # Find the impulses that would bring both v_G and angular momentum to zero.
